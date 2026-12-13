@@ -37,6 +37,10 @@
   <img src="assets/demo.gif" alt="TradingAgents researching a question in the terminal" width="100%">
 </p>
 
+> **Fork: IC Markets demo.** This fork adds a deterministic Risk Gate, a quantitative snapshot from the broker's own
+> bars and controlled, dry-run-by-default order execution for an IC Markets **demo** account through MetaTrader 5,
+> under the rulebook in [SKILL.md](SKILL.md). Setup: [bridge/README.md](bridge/README.md).
+
 ## Quick start
 
 **1. Get an API key**

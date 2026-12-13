@@ -8,7 +8,7 @@
 import { BUILT_IN, builtinCatalog, type Catalog, matchTools, withSkills } from "../agents/catalog.js";
 import type { AgentSpec } from "../agents/index.js";
 import { mainPrompt } from "../agents/prompts.js";
-
+import { brokerFromEnv } from "../config/broker.js";
 import {
   APP_NAME,
   type Clock,
@@ -30,6 +30,7 @@ import { tauricProvider } from "../data/tauric/provider.js";
 import { yahooProvider } from "../data/yahoo/provider.js";
 import { ChatGPTAuth } from "../models/chatgpt-auth.js";
 import { type ProviderDeps, providerOf } from "../models/providers.js";
+import { type BrokerSettings, brokerTools } from "../tools/broker.js";
 import { computeTools, dataTools } from "../tools/catalog.js";
 import type { EvidenceStore } from "../tools/evidence-store.js";
 import { evidenceTool, ToolRegistry } from "../tools/index.js";
@@ -68,6 +69,8 @@ type EngineSettings = {
   catalog?: Catalog;
   /** Whether a person is there to answer the main agent's questions (the terminal UI). */
   asks?: boolean;
+  /** The IC Markets demo broker tools' setup; read from the environment when unset. */
+  broker?: BrokerSettings;
 };
 
 /**
@@ -180,7 +183,11 @@ export function createEngine(settings: EngineSettings): Engine {
   const offered = dataTools(data, clock);
   // Every tool is offered; one whose data no source here serves says so when called, and the
   // session shows the sign-up nudge then (once).
-  const tools = offered.map(([, tool]) => tool);
+  // The broker tools read the MT5 bridge, not a routed capability: they are offered once a bridge is
+  // configured, and with them the trade-desk agent and the rulebook's line in the main prompt.
+  const broker = settings.broker ?? brokerFromEnv(process.env, settings.fetch);
+  const trading = broker.bridge.configured;
+  const tools = [...offered.map(([, tool]) => tool), ...(trading ? brokerTools(broker) : [])];
   const capabilityOf = new Map(offered.map(([capability, tool]) => [tool.name, capability]));
   const hasMarketData = served.has("priceHistory");
   const missing = [...new Set(offered.map(([capability]) => capability))].filter((c) => !served.has(c));
@@ -196,6 +203,7 @@ export function createEngine(settings: EngineSettings): Engine {
         Boolean(keyFix) &&
         missing.length > 0 &&
         missing.every((capability) => keyFix?.capabilities.has(capability)),
+      trading,
     }),
     tools: tools.map((tool) => tool.name),
     // The question's limits are applied by the engine for each question.

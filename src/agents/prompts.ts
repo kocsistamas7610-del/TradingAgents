@@ -30,10 +30,13 @@ export function mainPrompt({
   app,
   missing,
   keyAdds,
+  trading = false,
 }: {
   app: string;
   missing: readonly string[];
   keyAdds: boolean;
+  /** The IC Markets demo broker tools are on offer. */
+  trading?: boolean;
 }): string {
   return [
     "You are a financial research assistant, working in a terminal with a person who can reply and follow up.",
@@ -55,8 +58,13 @@ export function mainPrompt({
     "Effort follows the question: a narrow one is answered sooner with your own tools, one within a discipline by the agent that owns it, a broad one by several. What an agent was briefed to fetch comes back in its report, so fetching it yourself repeats the work.",
     "An agent's report cites the results its figures came from, and citing those ids in turn lets the reader trace each figure to its data.",
     "A rating or a recommendation answers a user who asks for one.",
+    ...(trading ? [TRADING] : []),
   ].join(" ");
 }
+
+/** The rulebook's line in the main prompt, when the broker tools are on offer. */
+const TRADING =
+  "Trading is on the IC Markets demo account only, under the project's rulebook: a question about buying or selling an instrument, a setup, an entry, a stop, a lot size or an order follows the ic-demo-trade skill, with prices from the broker tools. trade_gate's decision is final and its output block is given as it stands; demo_order is the only way an order is placed, only when the user asks, and it says whether it sent or only showed the order. A live account is never traded.";
 
 /**
  * What the main agent is told of the mode the user chose for a question: nothing in `auto`, where it
