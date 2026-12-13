@@ -47,6 +47,30 @@ npm run gate -- XAUUSD buy --sl 2590 --tp 2625          # Risk Gate + SKILL.md b
 npm run gate -- XAUUSD buy --sl 2590 --tp 2625 --order  # demo_order (alapból dry-run)
 ```
 
+## Kereskedési napló és statisztika
+
+Minden `trade_gate` / `demo_order` / `npm run gate` futás (BUY, SELL és NO TRADE is, az okokkal, H4 trenddel, M15
+elnyúltsággal, entry/SL/TP/lot/R:R értékkel) egy sorként bekerül a jelzésnaplóba:
+`%USERPROFILE%\.tauric\tradingagents\journal\signals.jsonl` (vagy `TRADINGAGENTS_JOURNAL`).
+
+```sh
+npm run journal -- signals --last 20            # a legutóbbi gate futások
+npm run journal -- stats --days 30              # win rate, átlag R, expectancy, profit factor, max DD
+npm run journal -- stats --days 30 --csv k.csv  # a párosított kötések CSV-ben
+```
+
+A `stats` a lezárt demó kötéseket az MT5 historyból veszi (bridge `/history`). Ez **csak** a `TA_EXPECTED_LOGIN`
+számlán működik, így egy másik (pl. EA-t futtató) demó számla eredményei nem keveredhetnek bele. Minden kötést
+a szimbólumon előtte 24 órán belül futott legutolsó gate-hez párosít, így a jelzések alapján **kézzel** nyitott
+kötéseket is:
+
+- **jelzést követett:** volt átment BUY/SELL a kötés irányában (azt is jelzi, hogy az SL/TP a jelzésé maradt-e);
+- **NO TRADE ellenére:** az utolsó jelzés NO TRADE volt;
+- **jelzés nélkül:** nem volt gate futás.
+
+Az R a nettó eredmény (jutalékkal, swappal) osztva azzal, amit a nyitáskori SL kockáztatott. Ha a kötésen nem
+volt SL, nincs R értéke, és szabályszegésként jelenik meg. 30 kötés alatt a statisztika zaj, és ezt ki is írja.
+
 ## Ingyenes modellek
 
 Az upstream CLI már most is tud OpenAI-kompatibilis szervert (Ollama, vLLM, LM Studio: `docs/models.md`), valamint

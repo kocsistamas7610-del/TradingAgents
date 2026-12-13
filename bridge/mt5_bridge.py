@@ -12,7 +12,8 @@ Safety, independent of the TradingAgents side:
     within TA_MAX_RISK_PCT (1.0 by default) of equity, and no other position or order on the symbol.
   * A bearer token (TA_BRIDGE_TOKEN) is required; the server listens on 127.0.0.1 unless told otherwise.
 
-Endpoints: GET /health, GET /account, GET /symbol?name=, GET /bars?symbol=&timeframe=&count=, POST /order.
+Endpoints: GET /health, GET /account, GET /symbol?name=, GET /bars?symbol=&timeframe=&count=,
+GET /history?days= (closed positions, only on TA_EXPECTED_LOGIN), POST /order.
 Standard library only, plus MetaTrader5 (pip install MetaTrader5) on the Windows machine.
 """
 
@@ -161,6 +162,77 @@ def validate_order(
     return errors, price
 
 
+@dataclass(frozen=True)
+class DealCodes:
+    """The MT5 deal constants the history reads (mt5.DEAL_*)."""
+
+    buy: int = 0
+    sell: int = 1
+    entry_in: int = 0
+    entry_out: int = 1
+    entry_inout: int = 2
+    entry_out_by: int = 3
+
+
+def closed_positions(
+    deals: list[Any],
+    order_levels: dict[int, tuple[float, float]],
+    specs: dict[str, tuple[float, float]],
+    codes: DealCodes = DealCodes(),
+) -> list[dict[str, Any]]:
+    """Positions opened and fully closed within the deals, one record each, oldest close first.
+
+    order_levels: the opening order's (sl, tp) by order ticket (0 means none).
+    specs: (tick_size, tick_value) by symbol, to price what the stop put at risk.
+    """
+    by_position: dict[int, list[Any]] = {}
+    for deal in deals:
+        if deal.type in (codes.buy, codes.sell) and deal.position_id:
+            by_position.setdefault(deal.position_id, []).append(deal)
+    out: list[dict[str, Any]] = []
+    for position_id, group in by_position.items():
+        group.sort(key=lambda d: d.time_msc if hasattr(d, "time_msc") else d.time)
+        ins = [d for d in group if d.entry == codes.entry_in]
+        outs = [d for d in group if d.entry in (codes.entry_out, codes.entry_out_by)]
+        if not ins or not outs or any(d.entry == codes.entry_inout for d in group):
+            continue  # opened before the window, still open, or reversed: not a clean closed trade
+        vin = sum(d.volume for d in ins)
+        vout = sum(d.volume for d in outs)
+        if vout + 1e-9 < vin:
+            continue  # partly closed
+        first = ins[0]
+        entry = sum(d.price * d.volume for d in ins) / vin
+        exit_ = sum(d.price * d.volume for d in outs) / vout
+        sl, tp = order_levels.get(first.order, (0.0, 0.0))
+        tick_size, tick_value = specs.get(first.symbol, (0.0, 0.0))
+        risk = abs(entry - sl) / tick_size * tick_value * vin if sl and tick_size > 0 else None
+        net = sum(d.profit + d.commission + d.swap + getattr(d, "fee", 0.0) for d in group)
+        out.append(
+            {
+                "position_id": int(position_id),
+                "symbol": first.symbol,
+                "side": "buy" if first.type == codes.buy else "sell",
+                "volume": round(vin, 8),
+                "open_time": _utc(first.time),
+                "close_time": _utc(outs[-1].time),
+                "entry_price": entry,
+                "exit_price": exit_,
+                "sl": sl or None,
+                "tp": tp or None,
+                "profit": round(net, 2),
+                "risk_money": round(risk, 2) if risk is not None else None,
+                "magic": int(first.magic) if first.magic else None,
+                "comment": first.comment or None,
+            }
+        )
+    out.sort(key=lambda t: t["close_time"])
+    return out
+
+
+def _utc(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+
+
 # ---------------------------------------------------------------------------------------------------------
 # MT5 access.
 
@@ -173,7 +245,11 @@ class Broker:
         self.cfg = cfg
         kwargs: dict[str, Any] = {}
         if os.environ.get("TA_MT5_PATH"):
+            # The terminal to attach to, e.g. C:\\...\\MT5-TradingAgents\\terminal64.exe, so a second terminal
+            # (one an EA runs on) is never the one this bridge reads or trades.
             kwargs["path"] = os.environ["TA_MT5_PATH"]
+        if os.environ.get("TA_MT5_PORTABLE") == "1":
+            kwargs["portable"] = True
         if not mt5.initialize(**kwargs):
             raise SystemExit(f"MetaTrader5 initialize failed: {mt5.last_error()}")
 
@@ -306,6 +382,61 @@ class Broker:
         time), so an old tick still reads as old."""
         return server_offset(self.mt5.symbol_info_tick(self.cfg.time_symbol), time.time(), self.cfg.utc_offset_hours)
 
+    def history(self, days: int) -> dict[str, Any]:
+        """Closed positions of the last `days` days, only on the account the bridge is locked to, so the
+        record of another demo account (one an EA trades, say) is never mixed in."""
+        mt5 = self.mt5
+        info = mt5.account_info()
+        if info is None:
+            raise RuntimeError(f"account_info failed: {mt5.last_error()}")
+        if self.cfg.expected_login is None:
+            raise ValueError("set TA_EXPECTED_LOGIN to the demo login: history is read only from that account")
+        if info.login != self.cfg.expected_login:
+            raise ValueError(f"logged in to {info.login}, not {self.cfg.expected_login}: no history given")
+        days = max(1, min(int(days), 365))
+        offset = self._server_offset()
+        now = time.time() + offset  # MT5 history is filtered on server time
+        start = now - days * 86400
+        deals = list(
+            mt5.history_deals_get(
+                datetime.fromtimestamp(start, tz=timezone.utc), datetime.fromtimestamp(now + 3600, tz=timezone.utc)
+            )
+            or ()
+        )
+        levels: dict[int, tuple[float, float]] = {}
+        specs: dict[str, tuple[float, float]] = {}
+        for deal in deals:
+            if deal.entry == mt5.DEAL_ENTRY_IN and deal.order and deal.order not in levels:
+                orders = mt5.history_orders_get(ticket=deal.order) or ()
+                levels[deal.order] = (orders[0].sl, orders[0].tp) if orders else (0.0, 0.0)
+            if deal.symbol and deal.symbol not in specs:
+                spec = mt5.symbol_info(deal.symbol)
+                specs[deal.symbol] = (spec.trade_tick_size, spec.trade_tick_value) if spec else (0.0, 0.0)
+        codes = DealCodes(
+            buy=mt5.DEAL_TYPE_BUY,
+            sell=mt5.DEAL_TYPE_SELL,
+            entry_in=mt5.DEAL_ENTRY_IN,
+            entry_out=mt5.DEAL_ENTRY_OUT,
+            entry_inout=mt5.DEAL_ENTRY_INOUT,
+            entry_out_by=mt5.DEAL_ENTRY_OUT_BY,
+        )
+        trades = closed_positions(deals, levels, specs, codes)
+        # Deal times are server time: shifted back to real UTC like the quotes.
+        for trade in trades:
+            for key in ("open_time", "close_time"):
+                moment = datetime.fromisoformat(trade[key].replace("Z", "+00:00")).timestamp() - offset
+                trade[key] = _utc(moment)
+        return {
+            "login": info.login,
+            "server": info.server,
+            "trade_mode": self._trade_mode(info.trade_mode),
+            "currency": info.currency,
+            "balance": info.balance,
+            "from": _utc(start - offset),
+            "through": _utc(now - offset),
+            "trades": trades,
+        }
+
     def bars(self, symbol: str, timeframe: str, count: int) -> dict[str, Any]:
         mt5 = self.mt5
         frames = {
@@ -424,6 +555,8 @@ def make_handler(broker: Any, cfg: Config) -> type[BaseHTTPRequestHandler]:
                     self._send(
                         200, broker.bars(query.get("symbol", ""), query.get("timeframe", ""), int(query.get("count", "300")))
                     )
+                elif method == "GET" and url.path == "/history":
+                    self._send(200, broker.history(int(query.get("days", "30"))))
                 elif method == "POST" and url.path == "/order":
                     length = int(self.headers.get("content-length", "0"))
                     if length <= 0 or length > 10_000:

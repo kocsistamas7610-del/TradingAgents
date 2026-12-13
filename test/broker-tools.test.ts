@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DEFAULT_POLICY } from "../src/compute/trade-gate.js";
 import { Mt5Bridge } from "../src/data/mt5/bridge.js";
-import { type BrokerSettings, demoOrderTool, quantSnapshotTool, tradeGateTool } from "../src/tools/broker.js";
+import { SignalJournal } from "../src/store/signal-journal.js";
+import {
+  type BrokerSettings,
+  demoOrderTool,
+  journalStatsTool,
+  quantSnapshotTool,
+  tradeGateTool,
+} from "../src/tools/broker.js";
 
 const NOW = new Date("2026-12-14T10:00:00Z");
 
@@ -48,6 +58,34 @@ function fakeBridge(account: Record<string, unknown> = {}) {
         tick: { bid: 2599.8, ask: 2600, time: "2026-12-14T09:59:50Z" },
       });
     if (path === "/bars") return json({ symbol: "XAUUSD", timeframe: "H1", bars });
+    if (path === "/history")
+      return json({
+        login: 123,
+        server: "ICMarketsSC-Demo",
+        trade_mode: "demo",
+        currency: "USD",
+        balance: 5_030,
+        from: "2026-11-14T10:00:00Z",
+        through: "2026-12-14T10:00:00Z",
+        trades: [
+          {
+            position_id: 9,
+            symbol: "XAUUSD",
+            side: "buy",
+            volume: 0.04,
+            open_time: "2026-12-14T10:01:00Z",
+            close_time: "2026-12-14T12:00:00Z",
+            entry_price: 2600,
+            exit_price: 2625,
+            sl: 2590,
+            tp: 2625,
+            profit: 30,
+            risk_money: 40,
+            magic: null,
+            comment: null,
+          },
+        ],
+      });
     if (path === "/order") {
       posted.push(JSON.parse(String(init?.body)));
       return json({ ok: true, retcode: 10009, order: 77 });
@@ -135,5 +173,22 @@ describe("broker tools", () => {
   test("without a bridge there is no broker data", async () => {
     const tool = tradeGateTool(settings(new Mt5Bridge({}), "demo"));
     await expect(tool.run(PROPOSAL, context)).rejects.toThrow(/not configured/);
+  });
+
+  test("every gate run is journalled, and closed trades are matched to it", async () => {
+    const { bridge } = fakeBridge();
+    const journal = new SignalJournal(join(await mkdtemp(join(tmpdir(), "j-")), "signals.jsonl"));
+    const withJournal = { ...settings(bridge, "dry-run"), journal };
+    await tradeGateTool(withJournal).run(PROPOSAL, context);
+    await tradeGateTool(withJournal).run({ ...PROPOSAL, take_profit: 2605 }, context);
+    const { signals } = await journal.read();
+    expect(signals.map((one) => one.decision)).toEqual(["BUY", "NO TRADE"]);
+    expect(signals[0]).toMatchObject({ login: 123, lot: 0.04, htf_trend: "up" });
+    const answer = await journalStatsTool(withJournal).run({ days: 30 }, context);
+    if ("text" in answer && !("payload" in answer)) throw new Error("no payload");
+    expect(answer.payload.overall.trades).toBe(1);
+    expect(answer.payload.discipline.followed_signal).toBe(1);
+    expect(answer.payload.start_balance).toBe(5_000);
+    expect(answer.payload.overall.avg_r).toBe(0.75);
   });
 });

@@ -84,6 +84,35 @@ export const ORDER_RESULT = z.object({
   error: z.string().optional(),
 });
 
+export const HISTORY = z.object({
+  login: z.number().int(),
+  server: z.string(),
+  trade_mode: z.enum(["demo", "contest", "real"]),
+  currency: z.string(),
+  balance: z.number(),
+  from: z.string(),
+  through: z.string(),
+  trades: z.array(
+    z.object({
+      position_id: z.number(),
+      symbol: z.string(),
+      side: z.enum(["buy", "sell"]),
+      volume: z.number(),
+      open_time: z.string(),
+      close_time: z.string(),
+      entry_price: z.number(),
+      exit_price: z.number(),
+      sl: z.number().nullable(),
+      tp: z.number().nullable(),
+      profit: z.number(),
+      risk_money: z.number().nullable(),
+      magic: z.number().nullable(),
+      comment: z.string().nullable(),
+    }),
+  ),
+});
+
+export type BridgeHistory = z.output<typeof HISTORY>;
 export type BridgeSymbol = z.output<typeof SYMBOL>;
 export type BridgeAccount = z.output<typeof ACCOUNT>;
 export type BridgeBars = z.output<typeof BARS_OUT>;
@@ -137,6 +166,11 @@ export class Mt5Bridge {
   bars(symbol: string, timeframe: string, count: number, signal?: AbortSignal): Promise<BridgeBars> {
     const query = new URLSearchParams({ symbol, timeframe, count: String(count) });
     return this.call("GET", `/bars?${query}`, BARS_OUT, undefined, signal);
+  }
+
+  /** Positions opened and fully closed in the last `days` days, on the account the bridge is locked to. */
+  history(days: number, signal?: AbortSignal): Promise<BridgeHistory> {
+    return this.call("GET", `/history?days=${encodeURIComponent(String(days))}`, HISTORY, undefined, signal);
   }
 
   order(request: OrderRequest, signal?: AbortSignal): Promise<BridgeOrderResult> {

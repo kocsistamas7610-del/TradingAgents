@@ -29,6 +29,8 @@ export const ENV = {
   /** Risk per trade in percent (0.5 by default, at most 1.0) and round-turn commission per lot. */
   riskPct: envName("RISK_PCT"),
   commissionPerLot: envName("COMMISSION_PER_LOT"),
+  /** The signal journal file (JSON lines); journal/signals.jsonl in the app's home by default. */
+  journal: envName("JOURNAL"),
 } as const;
 
 /** Where each hosted provider's key is looked for in the environment, in order: the first set is used. */
