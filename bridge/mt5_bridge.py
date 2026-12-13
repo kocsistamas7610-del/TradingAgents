@@ -318,7 +318,7 @@ class Broker:
         }
         if timeframe not in frames:
             raise ValueError(f"timeframe must be one of {', '.join(frames)}")
-        count = max(1, min(int(count), 1000))
+        count = max(1, min(int(count), 100000))  # up to 100k for a backtest (MT5's 'Max bars in chart' also caps it)
         mt5.symbol_select(symbol, True)
         rates = mt5.copy_rates_from_pos(symbol, frames[timeframe], 0, count)
         if rates is None:

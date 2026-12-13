@@ -20,6 +20,7 @@ import {
 } from "../compute/trade-gate.js";
 import { tradeReport } from "../compute/trade-report.js";
 import type { BridgeAccount, BridgeSymbol, Mt5Bridge } from "../data/mt5/bridge.js";
+import { smcSetupsTool } from "./smc.js";
 import { defineTool, type Tool } from "./tool.js";
 
 export type ExecutionMode = "dry-run" | "demo";
@@ -88,6 +89,7 @@ export function brokerTools(settings: BrokerSettings): Tool[] {
     brokerAccountTool(settings),
     brokerBarsTool(settings),
     quantSnapshotTool(settings),
+    smcSetupsTool(settings),
     tradeGateTool(settings),
     demoOrderTool(settings),
   ];
