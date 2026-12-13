@@ -20,10 +20,10 @@ def d1_atr(df):
     return htf_on_ltf(df, atr(d1, 14), 1440).to_numpy()
 
 # ---------- A: session range breakout (M15) ----------
-def session_breakout(df, range_start=0.0, range_end=10.0, trade_end=18.0, sl_mode="opposite", rr=2.0, trend=False, max_range_atr=1.0):
+def session_breakout(df, range_start=0.0, range_end=10.0, trade_end=18.0, sl_mode="opposite", rr=2.0, trend=False, max_range_atr=1.0, trend_n=20):
     """Range = server-day 00:00 .. range_end (server time). Stop orders at range high/low after range_end until trade_end.
     First trigger of the day only (one_at_a_time + per-day bookkeeping)."""
-    sigs = []; da = d1_atr(df); tr = d1_trend(df) if trend else None
+    sigs = []; da = d1_atr(df); tr = d1_trend(df, trend_n) if trend else None
     idx = df.index; days = idx.normalize()
     for day, g in df.groupby(days):
         hr = g.index.hour + g.index.minute / 60
