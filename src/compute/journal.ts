@@ -27,6 +27,8 @@ export type SignalRecord = {
   risk_pct: number | null;
   htf_trend: string | null;
   ltf_stretch_atr: number | null;
+  /** The end-of-day close the trade had (ISO, UTC), for an intraday strategy. Older lines lack it. */
+  close_by?: string | null;
   execution: "dry-run" | "demo" | null;
   /** The broker's answer when an order was sent. */
   ticket: number | null;

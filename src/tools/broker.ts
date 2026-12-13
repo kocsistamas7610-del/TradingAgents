@@ -64,7 +64,14 @@ const PROPOSAL = z.object({
     .positive()
     .max(1)
     .optional()
-    .describe("Percent of the account to risk; the policy's default (0.5) when left out"),
+    .describe("Percent of the account to risk; the policy's default (0.4) when left out"),
+  close_by: z
+    .string()
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      "Intraday strategies only: the end-of-day close (ISO time, UTC). The trade is closed at market then if SL/TP were not hit; SL and TP stay fixed in the order",
+    ),
   timeframes: z
     .string()
     .min(1)
@@ -303,6 +310,7 @@ async function gate(
     stop_loss: input.stop_loss,
     take_profit: input.take_profit,
     risk_pct: input.risk_pct,
+    close_by: input.close_by,
   };
   const result = evaluateGate({
     proposal,
@@ -360,6 +368,7 @@ async function journalRun(
       risk_pct: result.risk_pct,
       htf_trend: structure.htf_trend,
       ltf_stretch_atr: structure.ltf_stretch_atr,
+      close_by: result.close_by,
       execution: tool === "demo_order" ? settings.execution : null,
       ticket,
     });
@@ -375,7 +384,7 @@ const GATE_DESCRIPTION =
   "The Risk Gate: checks a trade proposal against the IC Markets demo rulebook in code, not by judgement. It reads " +
   "the account, symbol and live quote itself and checks: demo account, fresh quote, fixed SL and TP on the right " +
   "sides, R:R >= 2.0, not against the H4 trend, no chasing a candle stretched over 2 ATR on M15, spread against the stop, daily loss limit (-2%), drawdown limit (-5%), trades per day, no " +
-  "other position or order on the symbol (no grid, no averaging), and the risk budget (0.5% default, 1% cap). It " +
+  "other position or order on the symbol (no grid, no averaging), the risk budget (0.4% default until validated, 1% cap), and an intraday strategy's end-of-day close time. It " +
   "sizes the lot from the stop distance and the risk, and writes the rulebook's mandatory output block. Its decision " +
   "is final: BUY or SELL only when every rule holds, otherwise NO TRADE.";
 
@@ -398,7 +407,7 @@ export function tradeGateTool(settings: BrokerSettings) {
       const action =
         result.decision === "NO TRADE"
           ? `NO TRADE – ${result.violations.join("; ")}`
-          : `Ellenőrzésen átment. Megbízás: ${input.order_type === "market" ? "piaci" : input.order_type} ${result.side.toUpperCase()} ${result.lot} lot ${result.symbol}, SL ${result.stop_loss}, TP ${result.take_profit} – a demo_order küldi (${settings.execution === "demo" ? "demo végrehajtás engedélyezve" : "dry-run mód: nem küld megbízást"}).`;
+          : `Ellenőrzésen átment. Megbízás: ${input.order_type === "market" ? "piaci" : input.order_type} ${result.side.toUpperCase()} ${result.lot} lot ${result.symbol}, SL ${result.stop_loss}, TP ${result.take_profit}${eodText(result.close_by)} – a demo_order küldi (${settings.execution === "demo" ? "demo végrehajtás engedélyezve" : "dry-run mód: nem küld megbízást"}).`;
       const report = tradeReport(result, input, settings.policy, action);
       return {
         payload: { ...result, policy_notes: [...(settings.policyNotes ?? []), ...journalNotes], report },
@@ -443,6 +452,7 @@ export function demoOrderTool(settings: BrokerSettings) {
               tp: result.take_profit,
               expected_login: account.login,
               comment: "TradingAgents RiskGate",
+              ...(result.close_by ? { close_by: result.close_by } : {}),
             }
           : null;
       let action: string;
@@ -490,8 +500,14 @@ function describeOrder(order: {
   price: number;
   sl: number;
   tp: number;
+  close_by?: string;
 }) {
-  return `${order.order_type} ${order.side.toUpperCase()} ${order.volume} lot ${order.symbol} @ ${order.price}, SL ${order.sl}, TP ${order.tp}`;
+  return `${order.order_type} ${order.side.toUpperCase()} ${order.volume} lot ${order.symbol} @ ${order.price}, SL ${order.sl}, TP ${order.tp}${eodText(order.close_by ?? null)}`;
+}
+
+/** The end-of-day close, in words, when there is one. */
+function eodText(closeBy: string | null): string {
+  return closeBy ? `, nap végi zárás ${closeBy.slice(0, 16).replace("T", " ")} UTC (SL/TP fix marad)` : "";
 }
 
 function gateLines(payload: GatePayload): string[] {

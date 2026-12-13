@@ -114,12 +114,19 @@ async function main(): Promise<number> {
   console.log(
     `\n### Javaslat: ${plan.orders.length === 2 ? "OCO stop-pár (ha az egyik betelik, a másikat törölni kell)" : "egy stop megbízás"}, érvényes ${zh(rule.tradeEnd)} Zürichig, kényszerzárás ${zh(rule.eod)}`,
   );
+  // The forced close in real UTC for the gate and the bridge: the bars are in server time, so take the
+  // server's offset from the latest bar (opened at most one bar ago).
+  const offsetH = Math.round((Date.parse(last.time) - Date.now()) / 3_600_000);
+  const eodUtc = new Date(Date.parse(`${day}T00:00:00Z`) + (rule.eod - offsetH) * 3_600_000).toISOString();
+  console.log(
+    `- Szerver eltolás: UTC${offsetH >= 0 ? "+" : ""}${offsetH}; kényszerzárás ${eodUtc.slice(11, 16)} UTC`,
+  );
   const gate = tradeGateTool(settings);
   const gated: unknown[] = [];
   let passed = 0;
   for (const order of plan.orders) {
     const answerGate = payloadOf(
-      await gate.run(proposalOf(rule, order, plan.range as { high: number; low: number }, risk), {
+      await gate.run(proposalOf(rule, order, plan.range as { high: number; low: number }, risk, eodUtc), {
         signal: AbortSignal.timeout(60_000),
       }),
     );
@@ -137,8 +144,15 @@ async function main(): Promise<number> {
   return passed ? 0 : 3;
 }
 
-function proposalOf(rule: SessionRule, order: Bracket, range: { high: number; low: number }, risk: number) {
+function proposalOf(
+  rule: SessionRule,
+  order: Bracket,
+  range: { high: number; low: number },
+  risk: number,
+  closeBy: string,
+) {
   return {
+    close_by: closeBy,
     symbol: rule.symbol,
     side: order.side,
     order_type: "stop" as const,

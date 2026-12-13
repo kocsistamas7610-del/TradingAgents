@@ -159,7 +159,46 @@ def validate_order(
             errors.append(f"risk at the stop {loss:.2f} exceeds {cfg.max_risk_pct}% ({budget:.2f})")
     if any(str(one["symbol"]).upper() == str(symbol["name"]).upper() for one in exposure):
         errors.append("a position or order is already open on the symbol (no grid, no averaging)")
+    if req.get("close_by") is not None:
+        at = parse_close_by(req.get("close_by"))
+        if at is None:
+            errors.append(f"close_by is not an ISO time: {req.get('close_by')}")
+        elif at <= time.time() + 60:
+            errors.append("close_by is not in the future")
     return errors, price
+
+
+def parse_close_by(value: Any) -> float | None:
+    """An ISO time (with Z or an offset) as UTC epoch seconds, or None."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        at = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if at.tzinfo is None:
+        return None
+    return at.timestamp()
+
+
+def due_closes(
+    schedule: dict[str, float], positions: list[dict[str, Any]], open_orders: set[int], now: float
+) -> tuple[list[dict[str, Any]], dict[str, float]]:
+    """The positions whose end-of-day close has passed, and the schedule kept: an entry stays while its
+    ticket is an open position or a pending order (a filled limit's position keeps the order's ticket)."""
+    by_ticket = {int(p["ticket"]): p for p in positions}
+    due: list[dict[str, Any]] = []
+    keep: dict[str, float] = {}
+    for key, at in schedule.items():
+        ticket = int(key)
+        if ticket in by_ticket:
+            if at <= now:
+                due.append({**by_ticket[ticket], "close_by": _utc(at)})
+            else:
+                keep[key] = at
+        elif ticket in open_orders:
+            keep[key] = at
+    return due, keep
 
 
 @dataclass(frozen=True)
@@ -497,6 +536,11 @@ class Broker:
             "type_time": mt5.ORDER_TIME_GTC,
             "type_filling": filling,
         }
+        close_by = parse_close_by(req.get("close_by"))
+        if close_by is not None and not market:
+            # A limit not filled by the close time expires on the server, in its own clock.
+            request["type_time"] = mt5.ORDER_TIME_SPECIFIED
+            request["expiration"] = int(close_by + self._server_offset())
         check = mt5.order_check(request)
         if check is None or check.retcode != 0:
             return {
@@ -508,6 +552,10 @@ class Broker:
         if result is None:
             return {"ok": False, "error": f"order_send failed: {mt5.last_error()}"}
         done = result.retcode in (mt5.TRADE_RETCODE_DONE, mt5.TRADE_RETCODE_PLACED)
+        if done and close_by is not None and result.order:
+            schedule = self._eod_load()
+            schedule[str(result.order)] = close_by
+            self._eod_save(schedule)
         return {
             "ok": done,
             "retcode": result.retcode,
@@ -518,6 +566,80 @@ class Broker:
             "price": result.price,
             **({} if done else {"error": result.comment}),
         }
+
+
+    # -- end-of-day close
+    def _eod_path(self) -> Path:
+        path = self.cfg.state_file
+        return path.with_name(f"{path.stem}_eod.json")
+
+    def _eod_load(self) -> dict[str, float]:
+        path = self._eod_path()
+        if not path.exists():
+            return {}
+        try:
+            data = json.loads(path.read_text())
+        except ValueError:
+            return {}
+        return {str(k): float(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+    def _eod_save(self, schedule: dict[str, float]) -> None:
+        self._eod_path().write_text(json.dumps(schedule))
+
+    def close_due(self, dry: bool) -> dict[str, Any]:
+        """Close at market the positions past their end-of-day time. SL and TP are not touched; with `dry`
+        or orders disabled, it only lists them."""
+        mt5 = self.mt5
+        account = self.account()
+        positions = [one for one in account["exposure"] if one["kind"] == "position"]
+        orders = {int(one["ticket"]) for one in account["exposure"] if one["kind"] == "order"}
+        due, keep = due_closes(self._eod_load(), positions, orders, time.time())
+        refuse = None
+        if not self.cfg.allow_orders:
+            refuse = "orders are disabled on the bridge"
+        elif not is_demo(account):
+            refuse = "not a demo account"
+        elif self.cfg.expected_login is not None and account.get("login") != self.cfg.expected_login:
+            refuse = f"logged in to {account.get('login')}, expected {self.cfg.expected_login}"
+        dry = dry or refuse is not None
+        closed: list[dict[str, Any]] = []
+        for one in due:
+            entry = {"ticket": int(one["ticket"]), "symbol": one["symbol"], "close_by": one["close_by"], "ok": True}
+            if dry:
+                if refuse:
+                    entry["error"] = refuse
+                closed.append(entry)
+                keep[str(one["ticket"])] = parse_close_by(one["close_by"]) or 0.0
+                continue
+            tick = mt5.symbol_info_tick(one["symbol"])
+            sell = one["side"] == "buy"
+            info = mt5.symbol_info(one["symbol"])
+            filling = mt5.ORDER_FILLING_IOC if info.filling_mode & 2 else (
+                mt5.ORDER_FILLING_FOK if info.filling_mode & 1 else mt5.ORDER_FILLING_RETURN
+            )
+            result = mt5.order_send(
+                {
+                    "action": mt5.TRADE_ACTION_DEAL,
+                    "symbol": one["symbol"],
+                    "volume": float(one["volume"]),
+                    "type": mt5.ORDER_TYPE_SELL if sell else mt5.ORDER_TYPE_BUY,
+                    "position": int(one["ticket"]),
+                    "price": tick.bid if sell else tick.ask,
+                    "deviation": self.cfg.deviation_points,
+                    "magic": self.cfg.magic,
+                    "comment": "TradingAgents EOD close",
+                    "type_time": mt5.ORDER_TIME_GTC,
+                    "type_filling": filling,
+                }
+            )
+            if result is None or result.retcode != mt5.TRADE_RETCODE_DONE:
+                entry["ok"] = False
+                entry["error"] = getattr(result, "comment", None) or str(mt5.last_error())
+                keep[str(one["ticket"])] = parse_close_by(one["close_by"]) or 0.0
+            closed.append(entry)
+        self._eod_save(keep)
+        listed = {c["ticket"] for c in closed}
+        return {"dry": dry, "closed": closed, "pending": sum(1 for k in keep if int(k) not in listed)}
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -557,6 +679,13 @@ def make_handler(broker: Any, cfg: Config) -> type[BaseHTTPRequestHandler]:
                     )
                 elif method == "GET" and url.path == "/history":
                     self._send(200, broker.history(int(query.get("days", "30"))))
+                elif method == "POST" and url.path == "/close_due":
+                    length = int(self.headers.get("content-length", "0"))
+                    body = json.loads(self.rfile.read(length)) if 0 < length <= 10_000 else {}
+                    result = broker.close_due(bool(body.get("dry", True)))
+                    if result["closed"]:
+                        print(f"[close_due] {json.dumps(result)}", flush=True)
+                    self._send(200, result)
                 elif method == "POST" and url.path == "/order":
                     length = int(self.headers.get("content-length", "0"))
                     if length <= 0 or length > 10_000:

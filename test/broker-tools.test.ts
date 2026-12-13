@@ -117,7 +117,7 @@ describe("broker tools", () => {
     const { bridge } = fakeBridge();
     const answer = await tradeGateTool(settings(bridge, "dry-run")).run(PROPOSAL, context);
     expect(answer.payload.decision).toBe("BUY");
-    expect(answer.payload.lot).toBe(0.04);
+    expect(answer.payload.lot).toBe(0.03);
     expect(answer.payload.report).toContain("### Döntés: `BUY`");
   });
 
@@ -135,12 +135,24 @@ describe("broker tools", () => {
       expect.objectContaining({
         symbol: "XAUUSD",
         side: "buy",
-        volume: 0.04,
+        volume: 0.03,
         sl: 2590,
         tp: 2625,
         expected_login: 123,
       }),
     ]);
+  });
+
+  test("an intraday close time goes to the bridge with the order", async () => {
+    const { bridge, posted } = fakeBridge();
+    const answer = await demoOrderTool(settings(bridge, "demo")).run(
+      { ...PROPOSAL, close_by: "2026-12-14T20:00:00Z" },
+      context,
+    );
+    expect(posted).toEqual([
+      expect.objectContaining({ close_by: "2026-12-14T20:00:00.000Z", sl: 2590, tp: 2625 }),
+    ]);
+    expect(answer.payload.report).toContain("nap végi zárás 2026-12-14 20:00 UTC");
   });
 
   test("a sell against the H4 uptrend is NO TRADE", async () => {
@@ -183,7 +195,7 @@ describe("broker tools", () => {
     await tradeGateTool(withJournal).run({ ...PROPOSAL, take_profit: 2605 }, context);
     const { signals } = await journal.read();
     expect(signals.map((one) => one.decision)).toEqual(["BUY", "NO TRADE"]);
-    expect(signals[0]).toMatchObject({ login: 123, lot: 0.04, htf_trend: "up" });
+    expect(signals[0]).toMatchObject({ login: 123, lot: 0.03, htf_trend: "up" });
     const answer = await journalStatsTool(withJournal).run({ days: 30 }, context);
     if ("text" in answer && !("payload" in answer)) throw new Error("no payload");
     expect(answer.payload.overall.trades).toBe(1);

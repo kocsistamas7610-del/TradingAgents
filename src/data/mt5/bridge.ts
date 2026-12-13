@@ -84,6 +84,21 @@ export const ORDER_RESULT = z.object({
   error: z.string().optional(),
 });
 
+export const CLOSE_DUE = z.object({
+  dry: z.boolean(),
+  closed: z.array(
+    z.object({
+      ticket: z.number(),
+      symbol: z.string(),
+      close_by: z.string(),
+      ok: z.boolean(),
+      error: z.string().optional(),
+    }),
+  ),
+  pending: z.number().int(),
+});
+export type BridgeCloseDue = z.output<typeof CLOSE_DUE>;
+
 export const HISTORY = z.object({
   login: z.number().int(),
   server: z.string(),
@@ -129,6 +144,8 @@ export type OrderRequest = {
   /** The live account login checked just before, which the bridge must still be logged in to. */
   expected_login: number;
   comment: string;
+  /** The end-of-day close (ISO, UTC): the bridge closes the position at market then if still open. */
+  close_by?: string;
 };
 
 export type BridgeOptions = {
@@ -175,6 +192,14 @@ export class Mt5Bridge {
 
   order(request: OrderRequest, signal?: AbortSignal): Promise<BridgeOrderResult> {
     return this.call("POST", "/order", ORDER_RESULT, request, signal);
+  }
+
+  /**
+   * Close at market the positions whose end-of-day time has passed (pending orders expire on their own).
+   * With `dry` the bridge only lists them; it closes only with orders enabled on the bridge.
+   */
+  closeDue(dry: boolean, signal?: AbortSignal): Promise<BridgeCloseDue> {
+    return this.call("POST", "/close_due", CLOSE_DUE, { dry }, signal);
   }
 
   private async call<T extends z.ZodType>(

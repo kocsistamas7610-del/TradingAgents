@@ -23,6 +23,11 @@ export type Proposal = {
   take_profit: number;
   /** Percent of the account risked; the policy's default when left out. */
   risk_pct?: number | undefined;
+  /**
+   * The strategy's end-of-day close (ISO, UTC): an intraday trade is closed at market at this time if
+   * neither SL nor TP has been hit. The SL and TP stay fixed in the order all the while.
+   */
+  close_by?: string | undefined;
 };
 
 /** The broker's contract for a symbol, as MT5 states it. */
@@ -85,8 +90,13 @@ export const HARD_LIMITS = {
   max_drawdown_pct: 5.0,
 } as const;
 
+/** Minutes an intraday trade must have before its end-of-day close, at least. */
+export const MIN_MINUTES_TO_CLOSE = 30;
+
 export const DEFAULT_POLICY: Policy = {
-  risk_pct: 0.5,
+  // 0.4% until the strategy is validated on measured data: the backtested 11-12R drawdown stays
+  // inside the -5% limit. Raised only step by step on demo statistics, never above 1%.
+  risk_pct: 0.4,
   min_rr: 2.0,
   daily_loss_limit_pct: 2.0,
   max_drawdown_pct: 5.0,
@@ -184,6 +194,8 @@ export type GateResult = {
   lot: number | null;
   risk_amount: number | null;
   risk_pct: number | null;
+  /** The end-of-day close time (ISO, UTC), when the strategy has one. */
+  close_by: string | null;
   day_pnl_pct: number | null;
   drawdown_pct: number | null;
   checks: Check[];
@@ -404,6 +416,22 @@ export function evaluateGate(input: GateInput): GateResult {
     check("Lotméret", false, "nem számolható (hiányzik az SL-távolság vagy a számlaadat)");
   }
 
+  // 6. An intraday strategy's end-of-day close: a real time, ahead of now with room for the trade.
+  let closeBy: string | null = null;
+  if (proposal.close_by !== undefined) {
+    const at = Date.parse(proposal.close_by);
+    const minutes = (at - now.getTime()) / 60_000;
+    const valid = Number.isFinite(at);
+    if (valid) closeBy = new Date(at).toISOString();
+    check(
+      "Nap végi zárás",
+      valid && minutes >= MIN_MINUTES_TO_CLOSE,
+      !valid
+        ? `érvénytelen időpont: ${proposal.close_by}`
+        : `${closeBy?.slice(11, 16)} UTC, ${Math.round(minutes)} perc múlva (min ${MIN_MINUTES_TO_CLOSE})`,
+    );
+  }
+
   const violations = checks.filter((one) => !one.ok).map((one) => `${one.rule}: ${one.detail}`);
   const passed = violations.length === 0;
   return {
@@ -428,6 +456,7 @@ export function evaluateGate(input: GateInput): GateResult {
     lot,
     risk_amount: riskAmount === null ? null : round(riskAmount, 2),
     risk_pct: riskAmount === null || base <= 0 ? null : round((riskAmount / base) * 100, 3),
+    close_by: closeBy,
     day_pnl_pct: dayPnlPct === null ? null : round(dayPnlPct, 2),
     drawdown_pct: drawdownPct === null ? null : round(drawdownPct, 2),
     checks,

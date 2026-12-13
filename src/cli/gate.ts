@@ -4,12 +4,13 @@
  * with the rulebook's output block, straight from the MT5 bridge.
  *
  *   node dist/cli/gate.js XAUUSD                       quant snapshot (H4/H1/M15)
- *   node dist/cli/gate.js XAUUSD buy --sl 2590 --tp 2625 [--limit 2595] [--risk 0.5] [--order]
+ *   node dist/cli/gate.js XAUUSD buy --sl 2590 --tp 2625 [--limit 2595] [--risk 0.4] [--eod 20:00] [--order]
  *
  * --order runs demo_order instead of trade_gate: still a dry run unless TRADINGAGENTS_EXECUTION=demo.
  * Exit code: 0 for BUY or SELL, 3 for NO TRADE, 1 for a failure, 2 for wrong usage.
  */
 import { parseArgs } from "node:util";
+import { eodCloseAt } from "../compute/candidate.js";
 import { brokerFromEnv } from "../config/broker.js";
 import { demoOrderTool, quantSnapshotTool, tradeGateTool } from "../tools/broker.js";
 
@@ -20,7 +21,7 @@ function payloadOf<P>(answer: { payload: P } | { text: string }): P {
 }
 
 const USAGE =
-  "usage: gate <SYMBOL> [buy|sell --sl <price> --tp <price> [--limit <price>] [--risk <pct>] [--order]]";
+  "usage: gate <SYMBOL> [buy|sell --sl <price> --tp <price> [--limit <price>] [--risk <pct>] [--eod HH:MM] [--order]]";
 
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -30,6 +31,7 @@ async function main(): Promise<number> {
       tp: { type: "string" },
       limit: { type: "string" },
       risk: { type: "string" },
+      eod: { type: "string" },
       order: { type: "boolean", default: false },
       for: { type: "string", default: "(nincs megadva: modell nélküli futás)" },
       against: { type: "string", default: "(nincs megadva: modell nélküli futás)" },
@@ -73,6 +75,7 @@ async function main(): Promise<number> {
     stop_loss: sl,
     take_profit: tp,
     ...(values.risk ? { risk_pct: Number(values.risk) } : {}),
+    ...(values.eod ? { close_by: eodCloseAt(new Date(), values.eod) } : {}),
     timeframes: "H4 / H1 / M15",
     structure,
     case_for: values.for ?? "",

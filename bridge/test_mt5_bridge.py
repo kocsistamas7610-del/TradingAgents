@@ -2,12 +2,13 @@
 """The bridge's own order checks, without MetaTrader5: python -m unittest bridge/test_mt5_bridge.py"""
 
 import sys
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parent))
-from mt5_bridge import Config, closed_positions, server_offset, validate_order  # noqa: E402
+from mt5_bridge import Config, closed_positions, due_closes, parse_close_by, server_offset, validate_order  # noqa: E402
 
 CFG = Config(token="x" * 16, allow_orders=True, expected_login=123)
 ACCOUNT = {"login": 123, "server": "ICMarketsSC-Demo", "trade_mode": "demo", "balance": 10_000.0, "equity": 10_000.0}
@@ -110,3 +111,24 @@ class ServerOffset(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EndOfDayClose(unittest.TestCase):
+    def test_close_by_must_be_valid_and_ahead(self):
+        ahead = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
+        past = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 60))
+        self.assertEqual(check({"close_by": ahead}), [])
+        self.assertTrue(any("future" in e for e in check({"close_by": past})))
+        self.assertTrue(any("ISO" in e for e in check({"close_by": "ma este"})))
+        self.assertIsNone(parse_close_by("2026-12-15T20:00:00"))  # no zone: refused
+
+    def test_due_positions_close_others_stay(self):
+        positions = [
+            {"ticket": 1, "symbol": "XAUUSD", "side": "buy", "volume": 0.04},
+            {"ticket": 2, "symbol": "BTCUSD", "side": "sell", "volume": 0.01},
+            {"ticket": 9, "symbol": "EURUSD", "side": "buy", "volume": 0.1},  # not ours: never in the schedule
+        ]
+        schedule = {"1": 1000.0, "2": 5000.0, "3": 1000.0, "4": 900.0}
+        due, keep = due_closes(schedule, positions, open_orders={4}, now=2000.0)
+        self.assertEqual([d["ticket"] for d in due], [1])
+        self.assertEqual(keep, {"2": 5000.0, "4": 900.0})  # 3 is gone (hit SL/TP); 4 still a pending limit
