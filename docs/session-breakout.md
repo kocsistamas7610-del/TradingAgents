@@ -8,15 +8,15 @@ megbízást. A stop (kitörési) megbízást a `demo_order` még nem küldi, mer
 
 Az idők zürichi idők (a bárokon szerveridő = Zürich + 1 óra; IC Markets = New York + 7 óra).
 
-| | BTC_A4 (jelölt) | XAU_A3T (megfigyelés) |
-|---|---|---|
-| Range | 09:00–15:30 (London délelőtt) | 15:30–16:30 (NY nyitás első órája) |
-| Belépés | stop a range tetején / alján, az első kitörés 19:00-ig | ugyanez, 20:00-ig, **csak a napi trend irányába** (előző napi záróár vs. EMA20) |
-| Stop loss | a range másik oldala | a range másik oldala |
-| Take profit | fix 2R | fix 2R |
-| Kényszerzárás | 21:00 | 21:00 |
-| Kihagyás | a range > 1 napi ATR14 (túl nagy stop), vagy < 0,05 ATR | ugyanez |
-| Kötés/nap | max. 1; ha egy bar mindkét oldalt átszúrja, kimarad | ugyanez |
+|               | BTC_A4 (jelölt)                                         | XAU_A3T (megfigyelés)                                                           |
+| ------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Range         | 09:00–15:30 (London délelőtt)                           | 15:30–16:30 (NY nyitás első órája)                                              |
+| Belépés       | stop a range tetején / alján, az első kitörés 19:00-ig  | ugyanez, 20:00-ig, **csak a napi trend irányába** (előző napi záróár vs. EMA20) |
+| Stop loss     | a range másik oldala                                    | a range másik oldala                                                            |
+| Take profit   | fix 2R                                                  | fix 2R                                                                          |
+| Kényszerzárás | 21:00                                                   | 21:00                                                                           |
+| Kihagyás      | a range > 1 napi ATR14 (túl nagy stop), vagy < 0,05 ATR | ugyanez                                                                         |
+| Kötés/nap     | max. 1; ha egy bar mindkét oldalt átszúrja, kimarad     | ugyanez                                                                         |
 
 A Risk Gate ezen felül is szűr: nem enged az H4 EMA20/50/200 trend ellen, nem enged túlnyúlt gyertyát üldözni, és a
 lotméretet a stopból számolja. A kockázat **0,4%** kötésenként (Mester döntése), a napi limit −2%, a DD limit −5%.
@@ -33,17 +33,18 @@ lotméretet a stopból számolja. A kockázat **0,4%** kötésenként (Mester d�
    **Előre rögzített mérce:** pozitív, legalább 100 kötés, PF ≥ 1,3, max. DD ≤ 12R (0,4%-nál ez belefér a −5%-ba),
    és a szomszédok is pozitívak.
 
-| | M15 OOS | H1 független (az M15 előtt) | Ítélet |
-|---|---|---|---|
-| BTC_A4 | 347 kötés, +0,12R, PF 1,44, DD 6,7R | range 10–17h: 1229 kötés, +0,07R, PF 1,28–1,30, DD 10,7–12,6R; range 10–16h: PF 1,14–1,17, DD ~15R | **határeset** |
-| XAU_A3T | 215 kötés, +0,10R, PF 1,40, DD 8,3R | 750 kötés, +0,075R, PF 1,22, DD 15R | **elbukott** |
+|         | M15 OOS                             | H1 független (az M15 előtt)                                                                        | Ítélet        |
+| ------- | ----------------------------------- | -------------------------------------------------------------------------------------------------- | ------------- |
+| BTC_A4  | 347 kötés, +0,12R, PF 1,44, DD 6,7R | range 10–17h: 1229 kötés, +0,07R, PF 1,28–1,30, DD 10,7–12,6R; range 10–16h: PF 1,14–1,17, DD ~15R | **határeset** |
+| XAU_A3T | 215 kötés, +0,10R, PF 1,40, DD 8,3R | 750 kötés, +0,075R, PF 1,22, DD 15R                                                                | **elbukott**  |
 
 A Risk Gate szűrőivel együtt a BTC eredménye: H1 10–17h független szakasz 828 kötés, +0,08R, PF 1,31, DD 10,2R,
 10–16h szakasz PF 1,21, DD 15,2R. A gate kb. 30%-kal kevesebb kötést enged át, és lényegében nem változtat az eredményen.
 
 **Fenntartások, kertelés nélkül:**
+
 - Sok változatot teszteltünk, ezért 1–2 jó eredmény a véletlen műve is lehet. Ez a többszörös tesztelés csapdája.
-- Kicsi az edge: kb. +0,08R kötésenként. 0,4% kockázattal ez évi néhány százalék, *ha* valódi.
+- Kicsi az edge: kb. +0,08R kötésenként. 0,4% kockázattal ez évi néhány százalék, _ha_ valódi.
 - Az arany kötéseinek kb. 75%-a a nap végi zárással ér véget, nem TP-vel. A valódi szabály tehát a „kitörés, nap
   végéig tartva”.
 - A csak long arany jobban néz ki, de ezt az eredmény megnézése után vettük észre, és az arany 10 éve emelkedik.
