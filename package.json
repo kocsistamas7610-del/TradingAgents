@@ -23,6 +23,8 @@
     "test": "bun test test",
     "gate": "node dist/cli/gate.js",
     "journal": "node dist/cli/journal.js",
+    "analyze": "node dist/cli/analyze.js",
+    "spend": "node dist/cli/spend.js",
     "format": "biome format --write ."
   },
   "devDependencies": {

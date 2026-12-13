@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** The IC Markets demo broker setup, from the environment. */
 
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { policyOf } from "../compute/trade-gate.js";
 import { Mt5Bridge } from "../data/mt5/bridge.js";
 import { SignalJournal } from "../store/signal-journal.js";
@@ -45,4 +45,21 @@ export function brokerFromEnv(
 export function journalPath(env: Record<string, string | undefined>): string {
   const given = env[ENV.journal]?.trim();
   return given || join(homeDir(env as NodeJS.ProcessEnv), "journal", "signals.jsonl");
+}
+
+/** The LLM spend ledger, beside the signal journal. */
+export function ledgerPath(env: Record<string, string | undefined>): string {
+  return join(dirname(journalPath(env)), "llm-usage.jsonl");
+}
+
+/** The spend caps: TRADINGAGENTS_LLM_DAILY_USD (2) and TRADINGAGENTS_LLM_MONTHLY_USD (50). */
+export function spendCapsFromEnv(env: Record<string, string | undefined>): {
+  dailyUsd: number;
+  monthlyUsd: number;
+} {
+  const read = (name: string, fallback: number) => {
+    const value = Number(env[name]?.trim() || fallback);
+    return Number.isFinite(value) && value >= 0 ? value : fallback;
+  };
+  return { dailyUsd: read(ENV.llmDailyUsd, 2), monthlyUsd: read(ENV.llmMonthlyUsd, 50) };
 }

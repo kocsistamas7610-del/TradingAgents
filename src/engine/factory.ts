@@ -8,10 +8,12 @@
 import { BUILT_IN, builtinCatalog, type Catalog, matchTools, withSkills } from "../agents/catalog.js";
 import type { AgentSpec } from "../agents/index.js";
 import { mainPrompt } from "../agents/prompts.js";
-import { brokerFromEnv } from "../config/broker.js";
+import { brokerFromEnv, ledgerPath, spendCapsFromEnv } from "../config/broker.js";
+import { ENV } from "../config/env.js";
 import {
   APP_NAME,
   type Clock,
+  type ModelClient,
   type ModelRoute,
   message,
   printable,
@@ -28,8 +30,10 @@ import { TauricApplications } from "../data/tauric/applications.js";
 import { TauricClient } from "../data/tauric/client.js";
 import { tauricProvider } from "../data/tauric/provider.js";
 import { yahooProvider } from "../data/yahoo/provider.js";
+import { budgeted, type SpendGuard } from "../models/budgeted.js";
 import { ChatGPTAuth } from "../models/chatgpt-auth.js";
 import { type ProviderDeps, providerOf } from "../models/providers.js";
+import { LlmLedger } from "../store/llm-ledger.js";
 import { type BrokerSettings, brokerTools } from "../tools/broker.js";
 import { computeTools, dataTools } from "../tools/catalog.js";
 import type { EvidenceStore } from "../tools/evidence-store.js";
@@ -71,6 +75,10 @@ type EngineSettings = {
   asks?: boolean;
   /** The IC Markets demo broker tools' setup; read from the environment when unset. */
   broker?: BrokerSettings;
+  /** The spend cap every model call runs under; read from the environment when unset. */
+  spend?: SpendGuard;
+  /** The model sub-agents run on, by id with the main model's provider; the main model when unset. */
+  agentModel?: string;
 };
 
 /**
@@ -152,12 +160,33 @@ export function createEngine(settings: EngineSettings): Engine {
         };
   const { model } = settings;
   const provider = providerOf(model);
-  const client = provider.client({
+  const clientOptions = {
     stallMs: limits.modelStallMs,
     ...(settings.chatgptAuthPath ? { chatgptAuthPath: settings.chatgptAuthPath } : {}),
     ...(settings.fetch ? { fetch: settings.fetch } : {}),
     ...(settings.secrets ? { secrets: settings.secrets } : {}),
-  });
+  };
+  // Every model call runs under the spend cap and is written to the ledger: the main agent's (the
+  // decision) and the sub-agents', which may run on a cheaper model (the gathering).
+  const spend: SpendGuard = settings.spend ?? {
+    ledger: new LlmLedger(ledgerPath(process.env)),
+    caps: spendCapsFromEnv(process.env),
+  };
+  const client = budgeted(provider.client(clientOptions), "main", spend);
+  const agentModel = settings.agentModel ?? process.env[ENV.agentModel]?.trim();
+  const agentBase =
+    agentModel && agentModel !== model.model
+      ? providerOf({ ...model, model: agentModel } as ModelRoute).client(clientOptions)
+      : undefined;
+  const agentClients = new Map<string, ModelClient>();
+  const agentClient = (agent: string): ModelClient => {
+    let one = agentClients.get(agent);
+    if (!one) {
+      one = budgeted(agentBase ?? provider.client(clientOptions), `agent:${agent}`, spend);
+      agentClients.set(agent, one);
+    }
+    return one;
+  };
   const { sampling } = provider;
 
   const clock: Clock = () => settings.today ?? new Date();
@@ -234,6 +263,7 @@ export function createEngine(settings: EngineSettings): Engine {
   const skills = offeredSkills(agents, catalog.skills);
   return new Engine({
     client,
+    agentClient,
     route: routeOf(model),
     signUpNudge: Boolean(keyFix),
     registry,

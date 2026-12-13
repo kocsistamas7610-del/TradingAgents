@@ -31,6 +31,11 @@ export const ENV = {
   commissionPerLot: envName("COMMISSION_PER_LOT"),
   /** The signal journal file (JSON lines); journal/signals.jsonl in the app's home by default. */
   journal: envName("JOURNAL"),
+  /** The model sub-agents run on (same provider as the main model), e.g. claude-haiku-5-5. */
+  agentModel: envName("AGENT_MODEL"),
+  /** Hard LLM spend caps in USD (UTC day and month); 2 and 50 by default. */
+  llmDailyUsd: envName("LLM_DAILY_USD"),
+  llmMonthlyUsd: envName("LLM_MONTHLY_USD"),
 } as const;
 
 /** Where each hosted provider's key is looked for in the environment, in order: the first set is used. */
