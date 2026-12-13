@@ -43,6 +43,11 @@ def simulate(df, signals, cost, max_hold_bars, one_at_a_time=True, eod_hour=None
             if s["kind"] == "mkt":
                 entry = o[i] + spr[i] if d > 0 else o[i]; fill_i = i; break
             p = s["price"]
+            if s["kind"] == "limit":  # buy limit fills when the ask trades down to it; cancelled if the target trades first
+                if d > 0 and ask_l <= p: entry = min(p, o[i] + spr[i]); fill_i = i; break
+                if d < 0 and h[i] >= p: entry = max(p, o[i]); fill_i = i; break
+                if (d > 0 and h[i] >= tp) or (d < 0 and ask_l <= tp): break
+                continue
             if d > 0 and ask_h >= p:
                 entry = max(p, o[i] + spr[i]) + cost["slip_price"]; fill_i = i; break
             if d < 0 and l[i] <= p:
