@@ -21,7 +21,7 @@ export function tradeReport(gate: GateResult, narrative: Narrative, policy: Poli
   const ddOk = gate.drawdown_pct !== null && gate.drawdown_pct < policy.max_drawdown_pct;
   const lines = [
     `### Döntés: \`${gate.decision}\``,
-    `- **Instrumentum és idősíkok:** ${gate.symbol} (${gate.side.toUpperCase()}, ${gate.order_type === "market" ? "piaci" : "limit"}); ${narrative.timeframes}`,
+    `- **Instrumentum és idősíkok:** ${gate.symbol} (${gate.side.toUpperCase()}, ${gate.order_type === "market" ? "piaci" : gate.order_type}); ${narrative.timeframes}`,
     `- **Piaci szerkezet és likviditás:** ${narrative.structure}`,
     "- **Kvantitatív és kockázati adatok:**",
     `  - **Belépő (Entry):** ${price(gate.entry)}`,

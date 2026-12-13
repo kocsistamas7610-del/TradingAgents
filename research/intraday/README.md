@@ -8,3 +8,6 @@ python -m venv $env:TEMP\ta-research; & $env:TEMP\ta-research\Scripts\pip instal
 & $env:TEMP\ta-research\Scripts\python research\intraday\experiments.py C:\Users\tamas\Downloads\ta-data report.md
 ```
 Bemenet: `SYM_M15.csv` (time,open,high,low,close,tick_volume,spread) a bridge `/bars` végpontjáról.
+
+További szkriptek: `robustness.py` (paraméter-szomszédok + H1 hosszú történet, `--h1-only`), `gatecheck.py` (a Risk Gate
+H4/no-chase szűrőjének hatása). Az eredmények és az ítélet: `docs/session-breakout.md`.

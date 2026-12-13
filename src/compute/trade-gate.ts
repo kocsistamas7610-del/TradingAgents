@@ -10,14 +10,14 @@
  */
 
 export type Side = "buy" | "sell";
-export type OrderType = "market" | "limit";
+export type OrderType = "market" | "limit" | "stop";
 
 /** What the analysis proposes. Prices are in the symbol's quote. */
 export type Proposal = {
   symbol: string;
   side: Side;
   order_type: OrderType;
-  /** The limit price; for a market order the live ask (buy) or bid (sell) is used instead. */
+  /** The limit or stop price; for a market order the live ask (buy) or bid (sell) is used instead. */
   entry?: number | undefined;
   stop_loss: number;
   take_profit: number;
@@ -245,7 +245,17 @@ export function evaluateGate(input: GateInput): GateResult {
     entry = proposal.side === "buy" ? tick.ask : tick.bid;
     check("Belépő", true, `piaci, élő ${proposal.side === "buy" ? "ask" : "bid"} ${fmt(entry)}`);
   } else if (proposal.entry === undefined || !Number.isFinite(proposal.entry) || proposal.entry <= 0) {
-    check("Belépő", false, "limit megbízáshoz kötelező a belépő ár");
+    check("Belépő", false, `${proposal.order_type} megbízáshoz kötelező a belépő ár`);
+  } else if (proposal.order_type === "stop") {
+    entry = proposal.entry;
+    const beyond = proposal.side === "buy" ? entry > tick.ask : entry < tick.bid;
+    check(
+      "Belépő",
+      beyond,
+      beyond
+        ? `stop ${fmt(entry)}`
+        : `${proposal.side === "buy" ? "buy stop az ask felett" : "sell stop a bid alatt"} kell legyen (ask ${fmt(tick.ask)}, bid ${fmt(tick.bid)}) – az ár már áttörte, nem üldözzük`,
+    );
   } else {
     entry = proposal.entry;
     const below = proposal.side === "buy" ? entry < tick.ask : entry > tick.bid;
