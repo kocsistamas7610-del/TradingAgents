@@ -149,6 +149,28 @@ describe("Risk Gate", () => {
     expect(failed(below)).toContain("Belépő");
   });
 
+  test("structure: not against the higher trend, not chasing a stretched candle", () => {
+    const structure = { htf: "H4", htf_trend: "up" as const, ltf: "M15", ltf_stretch_atr: 0.8 };
+    expect(evaluateGate(input({ structure })).decision).toBe("BUY");
+    expect(failed(evaluateGate(input({ structure: { ...structure, htf_trend: "down" } })))).toContain(
+      "HTF irány",
+    );
+    expect(failed(evaluateGate(input({ structure: { ...structure, htf_trend: "unknown" } })))).toContain(
+      "HTF irány",
+    );
+    expect(failed(evaluateGate(input({ structure: { ...structure, ltf_stretch_atr: 2.6 } })))).toContain(
+      "Nem üldözés",
+    );
+    // A sell is not chasing when the candle is stretched up.
+    const sell = evaluateGate(
+      input(
+        { structure: { ...structure, htf_trend: "mixed", ltf_stretch_atr: 2.6 } },
+        { side: "sell", stop_loss: 2610, take_profit: 2575 },
+      ),
+    );
+    expect(failed(sell)).toEqual([]);
+  });
+
   test("trades per day cap", () => {
     expect(failed(evaluateGate(input({ account: { ...ACCOUNT, trades_today: 3 } })))).toContain(
       "Napi kötésszám",

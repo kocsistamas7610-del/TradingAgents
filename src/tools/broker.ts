@@ -262,6 +262,10 @@ const QUANT_OUT = z.custom<QuantPayload>(
   (value) => !!value && typeof value === "object" && "alignment" in value,
 );
 
+/** The timeframes the gate reads the structure on: direction, and the entry candle. */
+const GATE_HTF = "H4";
+const GATE_LTF = "M15";
+
 /** Read the broker, run the gate. */
 async function gate(
   { bridge, policy }: BrokerSettings,
@@ -269,7 +273,14 @@ async function gate(
   now: Date,
   signal: AbortSignal,
 ): Promise<{ result: GateResult; account: BridgeAccount; symbol: BridgeSymbol }> {
-  const [account, symbol] = await Promise.all([bridge.account(signal), bridge.symbol(input.symbol, signal)]);
+  const [account, symbol, htf, ltf] = await Promise.all([
+    bridge.account(signal),
+    bridge.symbol(input.symbol, signal),
+    bridge.bars(input.symbol, GATE_HTF, 300, signal),
+    bridge.bars(input.symbol, GATE_LTF, 300, signal),
+  ]);
+  const htfStructure = structureOf(htf.bars);
+  const ltfStructure = structureOf(ltf.bars);
   const proposal: Proposal = {
     symbol: input.symbol,
     side: input.side,
@@ -287,6 +298,12 @@ async function gate(
     exposure: exposureOf(account),
     policy,
     now,
+    structure: {
+      htf: GATE_HTF,
+      htf_trend: htfStructure.trend,
+      ltf: GATE_LTF,
+      ltf_stretch_atr: ltfStructure.stretch_atr,
+    },
   });
   return { result, account, symbol };
 }
@@ -294,7 +311,7 @@ async function gate(
 const GATE_DESCRIPTION =
   "The Risk Gate: checks a trade proposal against the IC Markets demo rulebook in code, not by judgement. It reads " +
   "the account, symbol and live quote itself and checks: demo account, fresh quote, fixed SL and TP on the right " +
-  "sides, R:R >= 2.0, spread against the stop, daily loss limit (-2%), drawdown limit (-5%), trades per day, no " +
+  "sides, R:R >= 2.0, not against the H4 trend, no chasing a candle stretched over 2 ATR on M15, spread against the stop, daily loss limit (-2%), drawdown limit (-5%), trades per day, no " +
   "other position or order on the symbol (no grid, no averaging), and the risk budget (0.5% default, 1% cap). It " +
   "sizes the lot from the stop distance and the risk, and writes the rulebook's mandatory output block. Its decision " +
   "is final: BUY or SELL only when every rule holds, otherwise NO TRADE.";

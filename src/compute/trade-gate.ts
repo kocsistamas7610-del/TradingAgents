@@ -150,6 +150,16 @@ export type GateInput = {
   exposure: readonly Exposure[];
   policy: Policy;
   now: Date;
+  /**
+   * The structure from the broker's bars: the higher timeframe's trend and how stretched the entry
+   * timeframe's last close is (in ATRs). Left out, the structure rules are not checked.
+   */
+  structure?: {
+    htf: string;
+    htf_trend: "up" | "down" | "mixed" | "unknown";
+    ltf: string;
+    ltf_stretch_atr: number | null;
+  };
 };
 
 export type GateResult = {
@@ -331,7 +341,29 @@ export function evaluateGate(input: GateInput): GateResult {
     `${positions} nyitva (max ${policy.max_open_positions})`,
   );
 
-  // 6. The risk budget and the size it allows.
+  // 6. Structure: never against the higher timeframe's trend, never chasing a stretched candle.
+  if (input.structure) {
+    const { htf, htf_trend, ltf, ltf_stretch_atr } = input.structure;
+    const against = proposal.side === "buy" ? "down" : "up";
+    check(
+      "HTF irány",
+      htf_trend !== "unknown" && htf_trend !== against,
+      htf_trend === "unknown"
+        ? `${htf} trend nem állapítható meg (kevés adat)`
+        : `${htf} trend: ${htf_trend}`,
+    );
+    const stretch = ltf_stretch_atr ?? 0;
+    const chasing = proposal.side === "buy" ? stretch > 2 : stretch < -2;
+    check(
+      "Nem üldözés",
+      ltf_stretch_atr !== null && !chasing,
+      ltf_stretch_atr === null
+        ? `${ltf} elnyúltság nem számolható`
+        : `${ltf} utolsó záró ${stretch.toFixed(2)} ATR-re az EMA20-tól (max ±2 a kötés irányában)`,
+    );
+  }
+
+  // 7. The risk budget and the size it allows.
   const riskTarget = proposal.risk_pct ?? policy.risk_pct;
   check(
     "Kockázat %",

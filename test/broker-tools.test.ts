@@ -9,15 +9,10 @@ const NOW = new Date("2026-12-14T10:00:00Z");
 /** A bridge answering from fixed data, recording what was posted. */
 function fakeBridge(account: Record<string, unknown> = {}) {
   const posted: unknown[] = [];
+  // An uptrend with swings, so the last candle is not stretched from its mean.
   const bars = Array.from({ length: 300 }, (_, i) => {
-    const close = 2400 + i;
-    return {
-      time: `2026-12-${String(1 + Math.floor(i / 24)).padStart(2, "0")}T00:00:00Z`,
-      open: close - 1,
-      high: close + 1,
-      low: close - 2,
-      close,
-    };
+    const close = 2400 + i * 0.3 + 3 * Math.sin(i * 0.7);
+    return { time: "2026-12-13T00:00:00Z", open: close, high: close + 2, low: close - 2, close };
   });
   const fetch = (async (url: string | URL, init?: RequestInit) => {
     const path = new URL(String(url)).pathname;
@@ -108,6 +103,16 @@ describe("broker tools", () => {
         expected_login: 123,
       }),
     ]);
+  });
+
+  test("a sell against the H4 uptrend is NO TRADE", async () => {
+    const { bridge, posted } = fakeBridge();
+    const answer = await demoOrderTool(settings(bridge, "demo")).run(
+      { ...PROPOSAL, side: "sell", stop_loss: 2610, take_profit: 2575 },
+      context,
+    );
+    expect(posted).toEqual([]);
+    expect(answer.payload.violations.join(" ")).toContain("HTF irány");
   });
 
   test("demo_order never sends to a live account", async () => {

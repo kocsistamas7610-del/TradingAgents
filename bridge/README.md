@@ -36,6 +36,24 @@ TradingAgents (bármilyen OS)  --HTTP + token-->  mt5_bridge.py (Windows)  -->  
 
    Ha a TradingAgents másik gépen fut, a bridge-et ne tedd ki nyílt internetre: SSH tunnel vagy VPN (pl. Tailscale).
 
+## Modell nélkül (ingyenes, determinisztikus út)
+
+A kvantitatív elemzés és a Risk Gate nem igényel LLM-et. A modell csak a mellette/ellene szöveget adja hozzá:
+
+```sh
+npm run build
+npm run gate -- XAUUSD                                  # H4/H1/M15 trend, igazodás, ATR, spread, ATR-stopok
+npm run gate -- XAUUSD buy --sl 2590 --tp 2625          # Risk Gate + SKILL.md blokk (exit 0 = BUY/SELL, 3 = NO TRADE)
+npm run gate -- XAUUSD buy --sl 2590 --tp 2625 --order  # demo_order (alapból dry-run)
+```
+
+## Ingyenes modellek
+
+Az upstream CLI már most is tud OpenAI-kompatibilis szervert (Ollama, vLLM, LM Studio: `docs/models.md`), valamint
+OpenRouter, Google (Gemini) és DeepSeek kulcsot. Ingyenes lehetőségek: helyi Ollama, a Gemini ingyenes kerete, és az OpenRouter
+`:free` modelljei. A broker eszközökkel együtt legalább 64k kontextus kell. Helyi modellnél ez komoly hardvert
+jelent, és a kisebb modellek gyengébben követik az eszközhívásokat. A szabályokat ettől függetlenül a Risk Gate kényszeríti ki.
+
 ## Változók
 
 | Változó                                   | Hol    | Alap                  | Mit csinál                                                                          |
@@ -55,8 +73,9 @@ TradingAgents (bármilyen OS)  --HTTP + token-->  mt5_bridge.py (Windows)  -->  
 
 ## Biztonsági rétegek
 
-1. **Risk Gate (app):** maga olvassa a számlát, a szimbólumot és az élő árat, és a szabálykönyv minden pontját
-   kódban ellenőrzi (`src/compute/trade-gate.ts`). A modell nem adhat lotot.
+1. **Risk Gate (app):** maga olvassa a számlát, a szimbólumot, az élő árat és a H4/M15 gyertyákat, és a szabálykönyv
+   minden pontját kódban ellenőrzi (`src/compute/trade-gate.ts`), a H4 trend elleni kötést és az elnyúlt (>2 ATR) M15
+   gyertya üldözését is. A modell nem adhat lotot.
 2. **Két kapcsoló:** a megbízáshoz `TRADINGAGENTS_EXECUTION=demo` **és** `TA_BRIDGE_ALLOW_ORDERS=1` is kell.
 3. **Bridge:** a Risk Gate-től függetlenül újra ellenőrzi a demó számlát, a számlaszámot, az SL/TP-t, az R:R-t, a
    kockázatot és a gridet, majd `order_check`, és csak utána `order_send`.
