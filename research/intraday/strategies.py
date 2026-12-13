@@ -28,7 +28,7 @@ def session_breakout(df, range_start=0.0, range_end=10.0, trade_end=18.0, sl_mod
     for day, g in df.groupby(days):
         hr = g.index.hour + g.index.minute / 60
         rng = g[(hr >= range_start) & (hr < range_end)]; win = g[(hr >= range_end) & (hr < trade_end)]
-        if len(rng) < 2 or len(win) < 4: continue
+        if len(rng) < 1 or len(win) < 2: continue
         hi, lo = rng.high.max(), rng.low.min(); i0 = df.index.get_loc(win.index[0])
         a = da[i0]
         if not np.isfinite(a) or (hi - lo) > max_range_atr * a or (hi - lo) < 0.05 * a: continue
