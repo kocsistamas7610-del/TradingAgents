@@ -24,6 +24,9 @@
     "gate": "node dist/cli/gate.js",
     "setups": "node dist/cli/setups.js",
     "backtest": "node dist/cli/backtest.js",
+    "journal": "node dist/cli/journal.js",
+    "analyze": "node dist/cli/analyze.js",
+    "spend": "node dist/cli/spend.js",
     "format": "biome format --write ."
   },
   "devDependencies": {
