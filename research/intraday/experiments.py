@@ -11,7 +11,29 @@ COSTS = {
              "stress": dict(point=0.01, spread_extra_price=0.35, commission_price=0.07, slip_price=0.10)},
   "BTCUSD": {"base": dict(point=0.01, spread_extra_price=0.0, commission_price=0.0, slip_price=5.0),
              "stress": dict(point=0.01, spread_extra_price=10.0, commission_price=0.0, slip_price=10.0)},
+  # EURUSD on IC Raw: ~0.1-0.3 pip spread + 7 USD/lot round turn (0.7 pip); bars carry the minimum spread.
+  "EURUSD": {"base": dict(point=0.00001, spread_extra_price=0.00002, commission_price=0.00007, slip_price=0.00002),
+             "stress": dict(point=0.00001, spread_extra_price=0.00005, commission_price=0.00007, slip_price=0.00005)},
 }
+# Index CFDs (IC names differ: USTEC / US100 / NAS100, DE40 / GER40): no commission, ~1 point spread.
+for _ix in ("USTEC", "US100", "NAS100", "DE40", "GER40", "DE30", "US500", "US30"):
+    COSTS[_ix] = {"base": dict(point=0.01, spread_extra_price=0.5, commission_price=0.0, slip_price=0.5),
+                  "stress": dict(point=0.01, spread_extra_price=1.5, commission_price=0.0, slip_price=1.0)}
+# The broker's own point size, when the export wrote symbols.json next to the bars (bar spreads are in points).
+try:
+    import json as _json
+    _spec = _json.load(open(f"{DATA}/symbols.json", encoding="utf-8"))
+    _items = _spec.items() if isinstance(_spec, dict) else ((x.get("name"), x) for x in _spec)
+    for _name, _v in _items:
+        if _name and isinstance(_v, dict) and _v.get("point") and str(_name).upper() in COSTS:
+            for _prof in COSTS[str(_name).upper()].values():
+                _prof["point"] = float(_v["point"])
+except (OSError, ValueError):
+    pass
+SYMBOLS = ("XAUUSD", "BTCUSD")
+for _a in sys.argv[3:]:
+    if _a.startswith("--symbols="):
+        SYMBOLS = tuple(x.strip().upper() for x in _a.split("=", 1)[1].split(",") if x.strip())
 EOD = 22          # forced flat at 22:00 server (15:00 NY), before the daily rollover spread spike
 M15_DAY = 4 * 24
 
@@ -46,7 +68,7 @@ def main():
            "Költség R-ben levonva. IS = első 60%, OOS = utolsó 40% (nem látott). Pesszimista töltés: egy baron belül SL előbb.",
            f"Nap végi kényszerzárás {EOD}:00 szerveridő. TP = 2R, fix SL. Egyszerre egy pozíció.\n"]
     all_trades = {}
-    for sym in ("XAUUSD", "BTCUSD"):
+    for sym in SYMBOLS:
         try:
             df = load(f"{DATA}/{sym}_M15.csv")
         except FileNotFoundError:
