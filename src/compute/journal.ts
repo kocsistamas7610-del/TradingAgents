@@ -15,7 +15,7 @@ export type SignalRecord = {
   server: string | null;
   symbol: string;
   side: "buy" | "sell";
-  order_type: "market" | "limit";
+  order_type: "market" | "limit" | "stop";
   decision: "BUY" | "SELL" | "NO TRADE";
   violations: string[];
   entry: number | null;

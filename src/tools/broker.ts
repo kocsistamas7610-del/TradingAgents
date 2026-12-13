@@ -51,10 +51,12 @@ const PROPOSAL = z.object({
   symbol: SYMBOL_NAME,
   side: z.enum(["buy", "sell"]),
   order_type: z
-    .enum(["market", "limit"])
+    .enum(["market", "limit", "stop"])
     .default("market")
-    .describe("market enters at the live ask (buy) or bid (sell); limit at `entry`"),
-  entry: z.number().positive().optional().describe("The limit price; ignored for a market order"),
+    .describe(
+      "market enters at the live ask (buy) or bid (sell); limit at `entry` (better than the price); stop at `entry` (beyond the price, a breakout). demo_order does not send stop orders yet.",
+    ),
+  entry: z.number().positive().optional().describe("The limit or stop price; ignored for a market order"),
   stop_loss: z.number().positive().describe("The fixed stop loss at the invalidation level"),
   take_profit: z.number().positive().describe("The take profit at a level the structure gives"),
   risk_pct: z
@@ -405,7 +407,7 @@ export function tradeGateTool(settings: BrokerSettings) {
       const action =
         result.decision === "NO TRADE"
           ? `NO TRADE – ${result.violations.join("; ")}`
-          : `Ellenőrzésen átment. Megbízás: ${input.order_type === "market" ? "piaci" : "limit"} ${result.side.toUpperCase()} ${result.lot} lot ${result.symbol}, SL ${result.stop_loss}, TP ${result.take_profit}${eodText(result.close_by)} – a demo_order küldi (${settings.execution === "demo" ? "demo végrehajtás engedélyezve" : "dry-run mód: nem küld megbízást"}).`;
+          : `Ellenőrzésen átment. Megbízás: ${input.order_type === "market" ? "piaci" : input.order_type} ${result.side.toUpperCase()} ${result.lot} lot ${result.symbol}, SL ${result.stop_loss}, TP ${result.take_profit}${eodText(result.close_by)} – a demo_order küldi (${settings.execution === "demo" ? "demo végrehajtás engedélyezve" : "dry-run mód: nem küld megbízást"}).`;
       const report = tradeReport(result, input, settings.policy, action);
       return {
         payload: { ...result, policy_notes: [...(settings.policyNotes ?? []), ...journalNotes], report },
@@ -434,8 +436,12 @@ export function demoOrderTool(settings: BrokerSettings) {
       const at = now();
       const run = await gate(settings, input, at, signal);
       const { result, account } = run;
+      const stopOrder = result.order_type === "stop";
       const order =
-        result.decision !== "NO TRADE" && result.lot !== null && result.entry !== null
+        result.decision !== "NO TRADE" &&
+        result.lot !== null &&
+        result.entry !== null &&
+        result.order_type !== "stop"
           ? {
               symbol: result.symbol,
               side: result.side,
@@ -452,7 +458,10 @@ export function demoOrderTool(settings: BrokerSettings) {
       let action: string;
       let sent: unknown = null;
       let ticket: number | null = null;
-      if (!order) {
+      if (stopOrder && result.decision !== "NO TRADE") {
+        action =
+          "NEM KÜLDTEM – stop (kitörési) megbízást a demo_order még nem küld: ehhez OCO-kezelés kell (ha az egyik oldal betelik, a másikat törölni kell). A szekció-kitörés stratégia egyelőre csak dry-run megfigyelés.";
+      } else if (!order) {
         action = `NO TRADE – nem küldtem megbízást. Ok: ${result.violations.join("; ")}`;
       } else if (settings.execution !== "demo") {
         action = `DRY-RUN – nem küldtem megbízást. Ezt küldeném: ${describeOrder(order)}. Éles demó végrehajtáshoz: TRADINGAGENTS_EXECUTION=demo és a bridge-en TA_BRIDGE_ALLOW_ORDERS=1.`;
