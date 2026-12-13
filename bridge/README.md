@@ -47,6 +47,74 @@ npm run gate -- XAUUSD buy --sl 2590 --tp 2625          # Risk Gate + SKILL.md b
 npm run gate -- XAUUSD buy --sl 2590 --tp 2625 --order  # demo_order (alapból dry-run)
 ```
 
+## Kereskedési napló és statisztika
+
+Minden `trade_gate` / `demo_order` / `npm run gate` futás (BUY, SELL és NO TRADE is, az okokkal, H4 trenddel, M15
+elnyúltsággal, entry/SL/TP/lot/R:R értékkel) egy sorként bekerül a jelzésnaplóba:
+`%USERPROFILE%\.tauric\tradingagents\journal\signals.jsonl` (vagy `TRADINGAGENTS_JOURNAL`).
+
+```sh
+npm run journal -- signals --last 20            # a legutóbbi gate futások
+npm run journal -- stats --days 30              # win rate, átlag R, expectancy, profit factor, max DD
+npm run journal -- stats --days 30 --csv k.csv  # a párosított kötések CSV-ben
+```
+
+A `stats` a lezárt demó kötéseket az MT5 historyból veszi (bridge `/history`). Ez **csak** a `TA_EXPECTED_LOGIN`
+számlán működik, így egy másik (pl. EA-t futtató) demó számla eredményei nem keveredhetnek bele. Minden kötést
+a szimbólumon előtte 24 órán belül futott legutolsó gate-hez párosít, így a jelzések alapján **kézzel** nyitott
+kötéseket is:
+
+- **jelzést követett:** volt átment BUY/SELL a kötés irányában (azt is jelzi, hogy az SL/TP a jelzésé maradt-e);
+- **NO TRADE ellenére:** az utolsó jelzés NO TRADE volt;
+- **jelzés nélkül:** nem volt gate futás.
+
+Az R a nettó eredmény (jutalékkal, swappal) osztva azzal, amit a nyitáskori SL kockáztatott. Ha a kötésen nem
+volt SL, nincs R értéke, és szabályszegésként jelenik meg. 30 kötés alatt a statisztika zaj, és ezt ki is írja.
+
+## Vegyes Claude modellek költségkerettel (Haiku 5.5 adat, Sonnet 5.5 döntés)
+
+A modell **csak jelöltre** fut: a setup detektor (vagy te kézzel) ad egy jelöltet, előbb lefut a quant és a Risk Gate,
+és csak az átment jelöltet kapja meg a modell a mellette/ellene vitára. A gate NO TRADE-je 0 USD, a modell nem fut.
+A modell egy átment jelöltet NO TRADE-dé tehet, fordítva nem, és a szinteket (entry/SL/TP/lot) nem módosíthatja.
+
+```powershell
+ant auth login          # vagy: $env:ANTHROPIC_API_KEY = "..." (csak a saját gépeden, soha ne commitold)
+$env:TRADINGAGENTS_MODEL = "anthropic/claude-sonnet-5-5"   # vita + döntés
+$env:TRADINGAGENTS_AGENT_MODEL = "claude-haiku-5-5"          # al-ügynökök (adatgyűjtés, trade-desk)
+$env:TRADINGAGENTS_LLM_DAILY_USD = "2"                       # kemény napi plafon
+$env:TRADINGAGENTS_LLM_MONTHLY_USD = "50"                    # kemény havi plafon
+npm run build
+npm run analyze -- XAUUSD buy --sl 2590 --tp 2625 --setup "H1 OB retest + M15 CHoCH"
+npm run analyze -- --candidate jelolt.json    # a setup detektor kimenete
+npm run spend                                 # mai / havi költés modell és szerep szerint
+```
+
+A jelölt JSON:
+
+```json
+{
+  "symbol": "XAUUSD",
+  "side": "buy",
+  "order_type": "limit",
+  "entry": 2595,
+  "stop_loss": 2590,
+  "take_profit": 2625,
+  "setup": "H1 OB retest + M15 CHoCH",
+  "detected_at": "2026-12-15T09:30:00Z"
+}
+```
+
+Kilépési kód: 0 = BUY/SELL, 3 = NO TRADE (modell nélkül vagy a modell döntése), 4 = költségkeret elérve, 1 = hiba.
+
+**Költségvédelem:** minden modellhívás költsége (listaár alapján, cache-sel) egy sorként bekerül a
+`llm-usage.jsonl` naplóba a jelzésnapló mellett. Ha a napi vagy a havi összeg eléri a plafont, a következő hívás
+el sem indul (hibát ad), a gate és a quant modell nélkül fut tovább. Ismeretlen modellt a legdrágább listaáron
+számol, hogy a plafon ne csússzon el. **Ettől függetlenül állíts be költési limitet a Claude Console-ban
+(Settings → Limits)**: az a végső fék, ha a helyi napló sérül vagy valaki más is használja a kulcsot.
+
+Becslés: egy Sonnet 5.5 által vezetett elemzés kb. 0,2–0,4 USD (Haiku al-ügynök ~0,01 USD), így 30–60 USD/hó kb.
+100–200 elemzés. A tényleges költést az `npm run spend` mutatja; az első héten nézd meg, mielőtt a plafont emeled.
+
 ## Ingyenes modellek
 
 Az upstream CLI már most is tud OpenAI-kompatibilis szervert (Ollama, vLLM, LM Studio: `docs/models.md`), valamint
@@ -70,6 +138,9 @@ jelent, és a kisebb modellek gyengébben követik az eszközhívásokat. A szab
 | `TRADINGAGENTS_EXECUTION`                 | app    | dry-run               | Csak a pontosan `demo` érték küld megbízást                                         |
 | `TRADINGAGENTS_RISK_PCT`                  | app    | 0.5                   | Kockázat / kötés, max 1.0                                                           |
 | `TRADINGAGENTS_COMMISSION_PER_LOT`        | app    | 7                     | Oda-vissza jutalék / lot (Raw Spread számla)                                        |
+| `TRADINGAGENTS_AGENT_MODEL`               | app    | (a fő modell)         | Al-ügynökök modellje ugyanazon a szolgáltatón, pl. `claude-haiku-5-5`               |
+| `TRADINGAGENTS_LLM_DAILY_USD`             | app    | 2                     | Kemény napi LLM költési plafon (USD)                                                |
+| `TRADINGAGENTS_LLM_MONTHLY_USD`           | app    | 50                    | Kemény havi LLM költési plafon (USD)                                                |
 
 ## Biztonsági rétegek
 

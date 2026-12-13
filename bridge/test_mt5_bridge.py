@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parent))
-from mt5_bridge import Config, server_offset, validate_order  # noqa: E402
+from mt5_bridge import Config, closed_positions, server_offset, validate_order  # noqa: E402
 
 CFG = Config(token="x" * 16, allow_orders=True, expected_login=123)
 ACCOUNT = {"login": 123, "server": "ICMarketsSC-Demo", "trade_mode": "demo", "balance": 10_000.0, "equity": 10_000.0}
@@ -66,6 +66,35 @@ class OrderChecks(unittest.TestCase):
 
     def test_volume_step(self):
         self.assertTrue(check(req={"volume": 0.045}))
+
+
+def deal(position, entry, kind, price, volume=0.04, profit=0.0, order=0, t=1_800_000_000, symbol="XAUUSD"):
+    return SimpleNamespace(
+        position_id=position, entry=entry, type=kind, price=price, volume=volume, profit=profit,
+        commission=-0.14, swap=0.0, fee=0.0, order=order, time=t, symbol=symbol, magic=0, comment="",
+    )
+
+
+class History(unittest.TestCase):
+    def test_closed_position_with_stop(self):
+        deals = [deal(1, 0, 0, 2600.0, order=11), deal(1, 1, 1, 2625.0, profit=100.0, t=1_800_003_600)]
+        [trade] = closed_positions(deals, {11: (2590.0, 2625.0)}, {"XAUUSD": (0.01, 1.0)})
+        self.assertEqual(trade["side"], "buy")
+        self.assertEqual(trade["profit"], 99.72)
+        self.assertEqual(trade["risk_money"], 40.0)
+        self.assertEqual(trade["sl"], 2590.0)
+
+    def test_open_or_partial_positions_are_left_out(self):
+        open_only = [deal(2, 0, 1, 2600.0)]
+        partial = [deal(3, 0, 0, 2600.0, volume=0.04), deal(3, 1, 1, 2605.0, volume=0.02)]
+        self.assertEqual(closed_positions(open_only + partial, {}, {}), [])
+
+    def test_no_stop_means_no_risk(self):
+        deals = [deal(4, 0, 1, 2600.0, order=12), deal(4, 1, 0, 2610.0, profit=-40.0)]
+        [trade] = closed_positions(deals, {12: (0.0, 0.0)}, {"XAUUSD": (0.01, 1.0)})
+        self.assertIsNone(trade["sl"])
+        self.assertIsNone(trade["risk_money"])
+        self.assertEqual(trade["side"], "sell")
 
 
 class ServerOffset(unittest.TestCase):

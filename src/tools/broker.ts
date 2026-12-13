@@ -9,6 +9,7 @@
  * demo, only with its stop loss and take profit, and only after the gate passes.
  */
 import { z } from "zod";
+import { journalStats, matchTrades, type SignalRecord, statsText } from "../compute/journal.js";
 import { alignmentOf, type Bar, type Structure, structureOf } from "../compute/market-structure.js";
 import {
   type AccountState,
@@ -20,6 +21,7 @@ import {
 } from "../compute/trade-gate.js";
 import { tradeReport } from "../compute/trade-report.js";
 import type { BridgeAccount, BridgeSymbol, Mt5Bridge } from "../data/mt5/bridge.js";
+import type { SignalJournal } from "../store/signal-journal.js";
 import { defineTool, type Tool } from "./tool.js";
 
 export type ExecutionMode = "dry-run" | "demo";
@@ -31,6 +33,8 @@ export type BrokerSettings = {
   policyNotes?: readonly string[];
   execution: ExecutionMode;
   now?: () => Date;
+  /** Where every gate run is recorded; nothing is recorded when unset. */
+  journal?: SignalJournal;
 };
 
 const SOURCE = "MT5 bridge (IC Markets demo)";
@@ -90,6 +94,7 @@ export function brokerTools(settings: BrokerSettings): Tool[] {
     quantSnapshotTool(settings),
     tradeGateTool(settings),
     demoOrderTool(settings),
+    journalStatsTool(settings),
   ];
 }
 
@@ -272,7 +277,12 @@ async function gate(
   input: ProposalInput,
   now: Date,
   signal: AbortSignal,
-): Promise<{ result: GateResult; account: BridgeAccount; symbol: BridgeSymbol }> {
+): Promise<{
+  result: GateResult;
+  account: BridgeAccount;
+  symbol: BridgeSymbol;
+  structure: { htf_trend: Structure["trend"]; ltf_stretch_atr: number | null };
+}> {
   const [account, symbol, htf, ltf] = await Promise.all([
     bridge.account(signal),
     bridge.symbol(input.symbol, signal),
@@ -305,7 +315,56 @@ async function gate(
       ltf_stretch_atr: ltfStructure.stretch_atr,
     },
   });
-  return { result, account, symbol };
+  return {
+    result,
+    account,
+    symbol,
+    structure: { htf_trend: htfStructure.trend, ltf_stretch_atr: ltfStructure.stretch_atr },
+  };
+}
+
+/**
+ * Write the run to the signal journal. A journal that cannot be written never stops the decision; the
+ * run says so instead.
+ */
+async function journalRun(
+  settings: BrokerSettings,
+  run: Awaited<ReturnType<typeof gate>>,
+  tool: SignalRecord["tool"],
+  at: Date,
+  ticket: number | null,
+): Promise<string[]> {
+  if (!settings.journal) return [];
+  const { result, account, structure } = run;
+  try {
+    await settings.journal.record({
+      time: at.toISOString(),
+      tool,
+      login: account.login,
+      server: account.server,
+      symbol: result.symbol,
+      side: result.side,
+      order_type: result.order_type,
+      decision: result.decision,
+      violations: result.violations,
+      entry: result.entry,
+      stop_loss: result.stop_loss,
+      take_profit: result.take_profit,
+      rr: result.rr,
+      lot: result.lot,
+      risk_amount: result.risk_amount,
+      risk_pct: result.risk_pct,
+      htf_trend: structure.htf_trend,
+      ltf_stretch_atr: structure.ltf_stretch_atr,
+      execution: tool === "demo_order" ? settings.execution : null,
+      ticket,
+    });
+    return [];
+  } catch (error) {
+    return [
+      `a jelzésnapló nem írható (${settings.journal.path}): ${error instanceof Error ? error.message : String(error)}`,
+    ];
+  }
 }
 
 const GATE_DESCRIPTION =
@@ -329,14 +388,16 @@ export function tradeGateTool(settings: BrokerSettings) {
       `${symbol} ${side.toUpperCase()} SL ${stop_loss} TP ${take_profit}`,
     async run(input, { signal }) {
       const at = now();
-      const { result } = await gate(settings, input, at, signal);
+      const run = await gate(settings, input, at, signal);
+      const { result } = run;
+      const journalNotes = await journalRun(settings, run, "trade_gate", at, null);
       const action =
         result.decision === "NO TRADE"
           ? `NO TRADE – ${result.violations.join("; ")}`
           : `Ellenőrzésen átment. Megbízás: ${input.order_type === "market" ? "piaci" : "limit"} ${result.side.toUpperCase()} ${result.lot} lot ${result.symbol}, SL ${result.stop_loss}, TP ${result.take_profit} – a demo_order küldi (${settings.execution === "demo" ? "demo végrehajtás engedélyezve" : "dry-run mód: nem küld megbízást"}).`;
       const report = tradeReport(result, input, settings.policy, action);
       return {
-        payload: { ...result, policy_notes: [...(settings.policyNotes ?? [])], report },
+        payload: { ...result, policy_notes: [...(settings.policyNotes ?? []), ...journalNotes], report },
         provenance: { source: SOURCE, subject: result.symbol, as_of: isoDay(at) },
         summary: `${result.decision} ${result.symbol}${result.rr !== null ? ` R:R 1:${result.rr}` : ""}${result.lot !== null ? `, ${result.lot} lot` : ""}`,
       };
@@ -360,7 +421,8 @@ export function demoOrderTool(settings: BrokerSettings) {
     label: ({ symbol, side }) => `${symbol} ${side.toUpperCase()}`,
     async run(input, { signal }) {
       const at = now();
-      const { result, account } = await gate(settings, input, at, signal);
+      const run = await gate(settings, input, at, signal);
+      const { result, account } = run;
       const order =
         result.decision !== "NO TRADE" && result.lot !== null && result.entry !== null
           ? {
@@ -377,6 +439,7 @@ export function demoOrderTool(settings: BrokerSettings) {
           : null;
       let action: string;
       let sent: unknown = null;
+      let ticket: number | null = null;
       if (!order) {
         action = `NO TRADE – nem küldtem megbízást. Ok: ${result.violations.join("; ")}`;
       } else if (settings.execution !== "demo") {
@@ -384,10 +447,12 @@ export function demoOrderTool(settings: BrokerSettings) {
       } else {
         const answer = await settings.bridge.order(order, signal);
         sent = answer;
+        ticket = answer.ok ? (answer.order ?? answer.deal ?? null) : null;
         action = answer.ok
           ? `ELKÜLDVE a demó számlára (${account.login}@${account.server}): ${describeOrder(order)}; ticket ${answer.order ?? answer.deal ?? "n/a"}, retcode ${answer.retcode ?? "n/a"}.`
           : `A bróker/bridge ELUTASÍTOTTA: ${answer.error ?? answer.comment ?? "ismeretlen ok"} (retcode ${answer.retcode ?? "n/a"}). Nincs nyitott pozíció ebből.`;
       }
+      const journalNotes = await journalRun(settings, run, "demo_order", at, ticket);
       const report = tradeReport(result, input, settings.policy, action);
       return {
         payload: {
@@ -395,7 +460,7 @@ export function demoOrderTool(settings: BrokerSettings) {
           execution: settings.execution,
           order,
           broker_answer: sent,
-          policy_notes: [...(settings.policyNotes ?? [])],
+          policy_notes: [...(settings.policyNotes ?? []), ...journalNotes],
           report,
         },
         provenance: { source: SOURCE, subject: result.symbol, as_of: isoDay(at) },
@@ -455,4 +520,59 @@ function fmt(value: number | null): string {
 
 function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+/** The journal's figures: closed demo trades from the broker matched to the recorded gate runs. */
+export async function readJournal(settings: BrokerSettings, days: number, signal?: AbortSignal) {
+  const history = await settings.bridge.history(days, signal);
+  const read = settings.journal ? await settings.journal.read() : { signals: [], skipped: 0 };
+  const since = Date.parse(history.from);
+  // Only the runs on the account the bridge is locked to, in the window (a day earlier, for the match).
+  const signals = read.signals.filter(
+    (one) =>
+      (one.login === null || one.login === history.login) && Date.parse(one.time) >= since - 86_400_000,
+  );
+  const matched = matchTrades(history.trades, signals);
+  const net = matched.reduce((total, trade) => total + trade.profit, 0);
+  const stats = journalStats(
+    matched,
+    signals.filter((one) => Date.parse(one.time) >= since),
+    history.balance - net,
+  );
+  if (!settings.journal)
+    stats.notes.push("nincs jelzésnapló beállítva: a kötések nem párosíthatók jelzésekhez");
+  if (read.skipped) stats.notes.push(`${read.skipped} olvashatatlan sor a jelzésnaplóban kihagyva`);
+  return { history, matched, stats };
+}
+
+export function journalStatsTool(settings: BrokerSettings) {
+  return defineTool({
+    name: "journal_stats",
+    description:
+      "The trade journal: the demo account's closed trades in the last N days from MT5 history, each matched to the " +
+      "Risk Gate run it followed (or flagged as taken against NO TRADE or with no signal), with win rate, average R, " +
+      "expectancy, profit factor and max drawdown, overall, for signal-following trades only, and per symbol, plus " +
+      "discipline counts. Under 30 trades the figures are noise: say so.",
+    kind: "data",
+    parallelSafe: true,
+    input: z.object({ days: z.number().int().min(1).max(365).default(30) }),
+    label: ({ days }) => `${days} nap`,
+    async run({ days }, { signal }) {
+      const { history, stats } = await readJournal(settings, days, signal);
+      return {
+        payload: {
+          login: history.login,
+          currency: history.currency,
+          ...stats,
+          text: statsText(stats, history.currency),
+        },
+        provenance: {
+          source: SOURCE,
+          subject: `${history.login}@${history.server}`,
+          as_of: history.through.slice(0, 10),
+        },
+        summary: `${stats.overall.trades} kötés, win rate ${stats.overall.win_rate_pct ?? "n/a"}%, expectancy ${stats.overall.expectancy_r ?? "n/a"} R`,
+      };
+    },
+  });
 }
