@@ -92,8 +92,16 @@ npm run spend                                 # mai / havi költés modell és s
 A jelölt JSON:
 
 ```json
-{ "symbol": "XAUUSD", "side": "buy", "order_type": "limit", "entry": 2595, "stop_loss": 2590,
-  "take_profit": 2625, "setup": "H1 OB retest + M15 CHoCH", "detected_at": "2026-12-15T09:30:00Z" }
+{
+  "symbol": "XAUUSD",
+  "side": "buy",
+  "order_type": "limit",
+  "entry": 2595,
+  "stop_loss": 2590,
+  "take_profit": 2625,
+  "setup": "H1 OB retest + M15 CHoCH",
+  "detected_at": "2026-12-15T09:30:00Z"
+}
 ```
 
 Kilépési kód: 0 = BUY/SELL, 3 = NO TRADE (modell nélkül vagy a modell döntése), 4 = költségkeret elérve, 1 = hiba.
