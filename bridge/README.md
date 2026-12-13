@@ -117,6 +117,23 @@ számol, hogy a plafon ne csússzon el. **Ettől függetlenül állíts be költ
 Becslés: egy Sonnet 5.5 által vezetett elemzés kb. 0,2–0,4 USD (Haiku al-ügynök ~0,01 USD), így 30–60 USD/hó kb.
 100–200 elemzés. A tényleges költést az `npm run spend` mutatja; az első héten nézd meg, mielőtt a plafont emeled.
 
+## Nap végi zárás (napon belüli stratégiák)
+
+A napon belüli stratégia minden jelöltjéhez zárási időpont tartozik (`close_by`, UTC). A Risk Gate NO TRADE-et ad,
+ha az időpont hibás, már elmúlt, vagy 30 percnél kevesebb van hátra. A megbízás SL-je és TP-je végig fix marad.
+
+```sh
+npm run gate -- XAUUSD buy --sl 2590 --tp 2625 --eod 20:00       # zárás ma 20:00 UTC-kor
+npm run analyze -- --candidate jelolt.json                       # a jelöltben: "close_by": "2026-12-15T20:00:00Z"
+npm run close-due                                                # lejárt pozíciók zárása (dry-runban csak listáz)
+```
+
+A bridge a küldött megbízás ticketjét a zárási idővel együtt elmenti (`mt5_bridge_state_eod.json`). A limit
+megbízás a zárási időpontban a szerveren magától lejár. A nyitott pozíciót a `npm run close-due` zárja piaci áron:
+ezt a Feladatütemezőben 5 percenként kell futtatni. Csak `TRADINGAGENTS_EXECUTION=demo` és
+`TA_BRIDGE_ALLOW_ORDERS=1` mellett zár; egyébként csak kiírja, mit zárna. Ha a gép ki van kapcsolva, a zárás
+elmarad, de az SL és a TP a szerveren akkor is véd.
+
 ## Ingyenes modellek
 
 Az upstream CLI már most is tud OpenAI-kompatibilis szervert (Ollama, vLLM, LM Studio: `docs/models.md`), valamint
@@ -138,7 +155,7 @@ jelent, és a kisebb modellek gyengébben követik az eszközhívásokat. A szab
 | `TA_BRIDGE_STATE`                         | bridge | mt5_bridge_state.json | A csúcs-equity (drawdown alapja); törlése nullázza                                  |
 | `TRADINGAGENTS_MT5_BRIDGE_URL` / `_TOKEN` | app    | –                     | A bridge címe és tokenje                                                            |
 | `TRADINGAGENTS_EXECUTION`                 | app    | dry-run               | Csak a pontosan `demo` érték küld megbízást                                         |
-| `TRADINGAGENTS_RISK_PCT`                  | app    | 0.5                   | Kockázat / kötés, max 1.0                                                           |
+| `TRADINGAGENTS_RISK_PCT`                  | app    | 0.4                   | Kockázat / kötés a validálásig, max 1.0                                             |
 | `TRADINGAGENTS_COMMISSION_PER_LOT`        | app    | 7                     | Oda-vissza jutalék / lot (Raw Spread számla)                                        |
 | `TRADINGAGENTS_AGENT_MODEL`               | app    | (a fő modell)         | Al-ügynökök modellje ugyanazon a szolgáltatón, pl. `claude-haiku-5-5`               |
 | `TRADINGAGENTS_LLM_DAILY_USD`             | app    | 2                     | Kemény napi LLM költési plafon (USD)                                                |

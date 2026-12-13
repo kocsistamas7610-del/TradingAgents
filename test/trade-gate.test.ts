@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, test } from "bun:test";
+import { eodCloseAt } from "../src/compute/candidate.js";
 import { alignmentOf, type Bar, structureOf } from "../src/compute/market-structure.js";
 import {
   type AccountState,
@@ -67,16 +68,39 @@ const failed = (result: ReturnType<typeof evaluateGate>) =>
   result.checks.filter((c) => !c.ok).map((c) => c.rule);
 
 describe("Risk Gate", () => {
-  test("a clean buy passes and is sized from the stop and 0.5% risk", () => {
+  test("a clean buy passes and is sized from the stop and 0.4% risk", () => {
     const result = evaluateGate(input());
     expect(failed(result)).toEqual([]);
     expect(result.decision).toBe("BUY");
     expect(result.entry).toBe(2600);
     expect(result.rr).toBe(2.5);
-    // 10 USD stop = 1000 ticks × 1 USD = 1000 USD/lot + 7 commission; 50 USD budget → 0.04 lot.
+    // 10 USD stop = 1000 ticks × 1 USD = 1000 USD/lot + 7 commission; 40 USD budget → 0.03 lot.
+    expect(DEFAULT_POLICY.risk_pct).toBe(0.4);
     expect(result.loss_per_lot).toBe(1007);
-    expect(result.lot).toBe(0.04);
-    expect(result.risk_amount).toBeLessThanOrEqual(50);
+    expect(result.lot).toBe(0.03);
+    expect(result.risk_amount).toBeLessThanOrEqual(40);
+    expect(result.close_by).toBeNull();
+  });
+
+  test("an intraday close time must be real and leave room for the trade", () => {
+    const ok = evaluateGate(input({}, { close_by: "2026-12-14T20:00:00Z" }));
+    expect(failed(ok)).toEqual([]);
+    expect(ok.close_by).toBe("2026-12-14T20:00:00.000Z");
+    expect(failed(evaluateGate(input({}, { close_by: "2026-12-14T10:10:00Z" })))).toEqual(["Nap végi zárás"]);
+    expect(failed(evaluateGate(input({}, { close_by: "2026-12-14T09:00:00Z" })))).toEqual(["Nap végi zárás"]);
+    expect(failed(evaluateGate(input({}, { close_by: "ma este" })))).toEqual(["Nap végi zárás"]);
+    const report = tradeReport(
+      ok,
+      { timeframes: "H4", structure: "x", case_for: "x", case_against: "x" },
+      DEFAULT_POLICY,
+      "teszt",
+    );
+    expect(report).toContain("Nap végi zárás:** 2026-12-14 20:00 UTC");
+  });
+
+  test("eodCloseAt gives today's UTC time and refuses a bad one", () => {
+    expect(eodCloseAt(NOW, "20:00")).toBe("2026-12-14T20:00:00.000Z");
+    expect(() => eodCloseAt(NOW, "25:00")).toThrow();
   });
 
   test("R:R below 2 is NO TRADE", () => {
@@ -219,7 +243,7 @@ describe("report", () => {
     );
     expect(text).toContain("### Döntés: `BUY`");
     expect(text).toContain("**Kockázat / Hozam (R:R):** 1:2.50");
-    expect(text).toContain("0.04 lot");
+    expect(text).toContain("0.03 lot");
     const no = tradeReport(
       evaluateGate(input({}, { take_profit: 2601 })),
       { timeframes: "", structure: "", case_for: "", case_against: "" },
