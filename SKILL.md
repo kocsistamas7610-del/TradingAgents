@@ -17,10 +17,11 @@
 1. **Kizárólag fix Stop Loss:** Minden javasolt vagy végrehajtott kötéshez tartozzon egyértelmű, érvénytelenítési szinthez kötött **Stop Loss (SL)** és **Take Profit (TP)**. SL és TP nélkül tilos pozíciót nyitni.
 2. **Minimum kockázat/hozam arány (R:R):** Legalább **1:2** (`R:R >= 2.0`). Ha a piaci szerkezet nem ad legalább 1:2 arányt erőltetett célárak nélkül, a döntés **NO TRADE**.
 3. **Tilos a Grid és a Martingale:** Szigorúan tilos veszteséges kötésbe átlagolni, veszteségnél tágítani a stopot, rácsot (grid) építeni vagy veszteség után növelni a lotméretet.
-4. **Maximális kockázat kötésenként:** Egyetlen kötés kockázata maradjon szigorú korlát alatt (pl. a demo egyenleg **0,5%–1,0%** -a; alapértelmezetten **0,5%** a validálásig).
+4. **Maximális kockázat kötésenként:** Egyetlen kötés kockázata maradjon szigorú korlát alatt: a demo egyenleg legfeljebb **1,0%**-a, alapértelmezetten **0,4%** a validálásig. Emelés csak mért demó statisztika alapján, lépcsőzetesen (pl. 0,4% → 0,75% → 1,0%).
 5. **Napi és drawdown áramkör-megszakítók:**
    - Állítsd le a kereskedést a napra, ha a napi veszteség eléri a beállított limitet (pl. **-2,0%**).
    - Tiltsd meg az új belépéseket, ha a számla visszaesése (drawdown) meghaladja a beállított korlátot (pl. **-5,0%** a demo számlán).
+6. **Kötelező nap végi zárás (napon belüli stratégiák):** A napon belüli stratégia minden kötéséhez tartozik egy zárási időpont. Ha addig sem az SL, sem a TP nem teljesült, a pozíció ekkor piaci áron zárul. Az SL és a TP a megbízásban végig fix marad, nem mozdítható.
 
 ---
 
@@ -50,6 +51,7 @@ Minden `BUY`, `SELL` vagy `NO TRADE` döntés előtt futtasd végig az alábbi p
   - **Take Profit (TP):** [Ár + távolság]
   - **Kockázat / Hozam (R:R):** [1:X.X]
   - **Lotméret és kockázat %:** [Lot + % / demo pénznemben számolt kockázat]
+  - **Nap végi zárás:** [Időpont UTC, napon belüli stratégiánál; egyébként „nincs”]
   - **Aktuális drawdown / napi státusz:** [Érték + limit státusz]
 - **Mellette vs. ellene összefoglaló:**
   - **Mellette:** [Fő érvek]
@@ -67,17 +69,18 @@ Minden `BUY`, `SELL` vagy `NO TRADE` döntés előtt futtasd végig az alábbi p
 
 ## Függelék: a szabálykönyv a kódban
 
-| Szabály             | Érték                                                                                                             | Hol                                                 |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Csak demo           | MT5 `trade_mode=DEMO` **és** a szerver neve tartalmazza: `demo`                                                   | Risk Gate + bridge (kétszer, egymástól függetlenül) |
-| Fix SL + TP         | kötelező, helyes oldalon, bróker stop-szint felett                                                                | Risk Gate + bridge                                  |
-| R:R                 | ≥ 2.0 (csak emelhető)                                                                                             | `HARD_LIMITS.min_rr`                                |
-| Kockázat / kötés    | alap 0,5%, plafon 1,0% (`TRADINGAGENTS_RISK_PCT`)                                                                 | `DEFAULT_POLICY`, `HARD_LIMITS`                     |
-| Napi veszteség      | -2,0% (csak szigorítható)                                                                                         | Risk Gate                                           |
-| Drawdown a csúcsról | 5,0% (csak szigorítható)                                                                                          | Risk Gate                                           |
-| Grid / átlagolás    | tilos: nincs új kötés, ha bármi nyitva vagy függőben van a szimbólumon                                            | Risk Gate + bridge                                  |
-| Martingale          | a lot mindig a kockázatból és az SL-ből számolódik, a modell nem adhat lotot                                      | Risk Gate                                           |
-| Napi kötésszám      | max 3                                                                                                             | `DEFAULT_POLICY`                                    |
-| Spread              | max az SL-távolság 10%-a                                                                                          | `DEFAULT_POLICY`                                    |
-| Friss ár            | max 120 mp                                                                                                        | `DEFAULT_POLICY`                                    |
-| Végrehajtás         | alapból dry-run; demó küldés csak `TRADINGAGENTS_EXECUTION=demo` **és** bridge `TA_BRIDGE_ALLOW_ORDERS=1` mellett | `demo_order`, bridge                                |
+| Szabály             | Érték                                                                                                             | Hol                                                   |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Csak demo           | MT5 `trade_mode=DEMO` **és** a szerver neve tartalmazza: `demo`                                                   | Risk Gate + bridge (kétszer, egymástól függetlenül)   |
+| Fix SL + TP         | kötelező, helyes oldalon, bróker stop-szint felett                                                                | Risk Gate + bridge                                    |
+| R:R                 | ≥ 2.0 (csak emelhető)                                                                                             | `HARD_LIMITS.min_rr`                                  |
+| Kockázat / kötés    | alap 0,4% a validálásig, plafon 1,0% (`TRADINGAGENTS_RISK_PCT`)                                                   | `DEFAULT_POLICY`, `HARD_LIMITS`                       |
+| Nap végi zárás      | napon belüli stratégiánál `close_by` (UTC); ≥ 30 perc kell a belépéstől; a bridge piaci áron zár, a limit lejár   | Risk Gate + bridge `/close_due` (`npm run close-due`) |
+| Napi veszteség      | -2,0% (csak szigorítható)                                                                                         | Risk Gate                                             |
+| Drawdown a csúcsról | 5,0% (csak szigorítható)                                                                                          | Risk Gate                                             |
+| Grid / átlagolás    | tilos: nincs új kötés, ha bármi nyitva vagy függőben van a szimbólumon                                            | Risk Gate + bridge                                    |
+| Martingale          | a lot mindig a kockázatból és az SL-ből számolódik, a modell nem adhat lotot                                      | Risk Gate                                             |
+| Napi kötésszám      | max 3                                                                                                             | `DEFAULT_POLICY`                                      |
+| Spread              | max az SL-távolság 10%-a                                                                                          | `DEFAULT_POLICY`                                      |
+| Friss ár            | max 120 mp                                                                                                        | `DEFAULT_POLICY`                                      |
+| Végrehajtás         | alapból dry-run; demó küldés csak `TRADINGAGENTS_EXECUTION=demo` **és** bridge `TA_BRIDGE_ALLOW_ORDERS=1` mellett | `demo_order`, bridge                                  |

@@ -29,6 +29,7 @@ export function tradeReport(gate: GateResult, narrative: Narrative, policy: Poli
     `  - **Take Profit (TP):** ${price(gate.take_profit)} (${gate.tp_points ?? "n/a"} pont, ${price(gate.tp_distance)})`,
     `  - **Kockázat / Hozam (R:R):** ${gate.rr === null ? "n/a" : `1:${gate.rr.toFixed(2)}`} (min 1:${policy.min_rr.toFixed(1)})`,
     `  - **Lotméret és kockázat %:** ${gate.lot === null ? "n/a" : `${gate.lot} lot`}, ${money(gate.risk_amount)} = ${pct(gate.risk_pct, 3)} (cél ${gate.risk_pct_target}% = ${money(gate.risk_amount_target)}, jutalékkal)`,
+    `  - **Nap végi zárás:** ${gate.close_by ? `${gate.close_by.slice(0, 16).replace("T", " ")} UTC, piaci zárás, ha addig sem az SL, sem a TP nem teljesült (az SL/TP fix marad)` : "nincs (nem napon belüli stratégia)"}`,
     `  - **Aktuális drawdown / napi státusz:** drawdown ${pct(gate.drawdown_pct)} (limit ${policy.max_drawdown_pct}%: ${ddOk ? "OK" : "LEÁLLÍTVA"}); napi P/L ${pct(gate.day_pnl_pct)} (limit -${policy.daily_loss_limit_pct}%: ${dayOk ? "OK" : "LEÁLLÍTVA"})`,
     "- **Mellette vs. ellene összefoglaló:**",
     `  - **Mellette:** ${narrative.case_for}`,

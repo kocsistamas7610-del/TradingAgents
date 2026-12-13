@@ -17,13 +17,13 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { CANDIDATE, type Candidate } from "../compute/candidate.js";
+import { CANDIDATE, type Candidate, eodCloseAt } from "../compute/candidate.js";
 import { brokerFromEnv, ledgerPath, spendCapsFromEnv } from "../config/broker.js";
 import { LlmLedger } from "../store/llm-ledger.js";
 import { quantSnapshotTool, tradeGateTool } from "../tools/broker.js";
 
 const USAGE =
-  "usage: analyze <SYMBOL> buy|sell --sl <price> --tp <price> [--limit <price>] [--setup <text>] | analyze --candidate <file.json>";
+  "usage: analyze <SYMBOL> buy|sell --sl <price> --tp <price> [--limit <price>] [--setup <text>] [--eod HH:MM] | analyze --candidate <file.json>";
 
 function payloadOf<P>(answer: { payload: P } | { text: string }): P {
   if ("text" in answer) throw new Error(answer.text);
@@ -38,6 +38,7 @@ async function candidateOf(): Promise<Candidate | undefined> {
       tp: { type: "string" },
       limit: { type: "string" },
       setup: { type: "string" },
+      eod: { type: "string" },
       candidate: { type: "string" },
     },
   });
@@ -51,6 +52,7 @@ async function candidateOf(): Promise<Candidate | undefined> {
     stop_loss: Number(values.sl),
     take_profit: Number(values.tp),
     ...(values.setup ? { setup: values.setup } : {}),
+    ...(values.eod ? { close_by: eodCloseAt(new Date(), values.eod) } : {}),
   });
   return parsed.success ? parsed.data : undefined;
 }
@@ -79,6 +81,7 @@ async function main(): Promise<number> {
     ...(candidate.entry !== undefined ? { entry: candidate.entry } : {}),
     stop_loss: candidate.stop_loss,
     take_profit: candidate.take_profit,
+    ...(candidate.close_by ? { close_by: candidate.close_by } : {}),
     timeframes: "H4 / H1 / M15",
     structure: `${candidate.setup}; ${structure}`,
     case_for: "(a modell még nem értékelte)",
@@ -104,7 +107,7 @@ async function main(): Promise<number> {
 
   const prompt = [
     "Answer in Hungarian. Follow the ic-demo-trade skill.",
-    `A candidate setup passed the deterministic Risk Gate: ${candidate.symbol} ${candidate.side.toUpperCase()} ${candidate.order_type}${candidate.entry !== undefined ? ` @ ${candidate.entry}` : ""}, SL ${candidate.stop_loss}, TP ${candidate.take_profit}. Setup: ${candidate.setup}.`,
+    `A candidate setup passed the deterministic Risk Gate: ${candidate.symbol} ${candidate.side.toUpperCase()} ${candidate.order_type}${candidate.entry !== undefined ? ` @ ${candidate.entry}` : ""}, SL ${candidate.stop_loss}, TP ${candidate.take_profit}${candidate.close_by ? `, close_by ${candidate.close_by} (pass it to trade_gate unchanged)` : ""}. Setup: ${candidate.setup}.`,
     `Quant snapshot: ${structure}. Gate: R:R 1:${gate.rr}, ${gate.lot} lot.`,
     "Ask the trade-desk agent once for the evidence (account breakers, structure, key levels and liquidity). Then weigh the strongest case for and the strongest case against.",
     "Then call trade_gate once with exactly these levels and your two texts. Never change the levels, the side or the order type to make it pass. If the case against is stronger, the decision is NO TRADE: say so above the block.",

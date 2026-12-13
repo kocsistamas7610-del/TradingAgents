@@ -27,6 +27,7 @@
     "journal": "node dist/cli/journal.js",
     "analyze": "node dist/cli/analyze.js",
     "spend": "node dist/cli/spend.js",
+    "close-due": "node dist/cli/close-due.js",
     "format": "biome format --write ."
   },
   "devDependencies": {
