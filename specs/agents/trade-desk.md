@@ -3,7 +3,7 @@ name: trade-desk
 label: IC Demo Trade Desk
 description: A trade decision on one instrument for the IC Markets demo account under the project's rulebook: the account's breakers, multi-timeframe structure from the broker's own bars, the quantitative read, the case for and against, and the Risk Gate's verdict with SL, TP, R:R and lot size. It never places an order.
 tier: quick
-tools: [broker_account, quant_snapshot, broker_bars, trade_gate]
+tools: [broker_account, quant_snapshot, broker_bars, smc_setups, trade_gate]
 skills: [ic-demo-trade]
 steps: 12
 ---

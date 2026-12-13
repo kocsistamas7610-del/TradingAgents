@@ -45,6 +45,8 @@ npm run build
 npm run gate -- XAUUSD                                  # H4/H1/M15 trend, igazodás, ATR, spread, ATR-stopok
 npm run gate -- XAUUSD buy --sl 2590 --tp 2625          # Risk Gate + SKILL.md blokk (exit 0 = BUY/SELL, 3 = NO TRADE)
 npm run gate -- XAUUSD buy --sl 2590 --tp 2625 --order  # demo_order (alapból dry-run)
+npm run setups -- XAUUSD                                # szabály-alapú SMC setup + Risk Gate (docs/smc-setups.md)
+npm run backtest -- XAUUSD --tf M15 --bars 50000        # az SMC szabályok backtestje a bróker bárjain
 ```
 
 ## Kereskedési napló és statisztika
