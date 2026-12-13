@@ -20,11 +20,17 @@ def d1_atr(df):
     return htf_on_ltf(df, atr(d1, 14), 1440).to_numpy()
 
 # ---------- A: session range breakout (M15) ----------
-def session_breakout(df, range_start=0.0, range_end=10.0, trade_end=18.0, sl_mode="opposite", rr=2.0, trend=False, max_range_atr=1.0, trend_n=20):
+def session_breakout(df, range_start=0.0, range_end=10.0, trade_end=18.0, sl_mode="opposite", rr=2.0, trend=False, max_range_atr=1.0, trend_n=20, gate=False):
     """Range = server-day 00:00 .. range_end (server time). Stop orders at range high/low after range_end until trade_end.
     First trigger of the day only (one_at_a_time + per-day bookkeeping)."""
     sigs = []; da = d1_atr(df); tr = d1_trend(df, trend_n) if trend else None
     idx = df.index; days = idx.normalize()
+    if gate:  # mirror the repo's Risk Gate: never against a full H4 EMA20/50/200 stack, no buy/sell when stretched > 2 ATR
+        h4 = resample(df, "4h"); e20, e200 = ema(h4.close, 20), ema(h4.close, 200)
+        e50 = ema(h4.close, 50)
+        st = pd.Series(np.where((h4.close > e20) & (e20 > e50) & (e50 > e200), 1, np.where((h4.close < e20) & (e20 < e50) & (e50 < e200), -1, 0)), index=h4.index)
+        stack = htf_on_ltf(df, st, 240).fillna(0).to_numpy()
+        stretch = ((df.close - ema(df.close, 20)) / atr(df)).to_numpy()
     for day, g in df.groupby(days):
         hr = g.index.hour + g.index.minute / 60
         rng = g[(hr >= range_start) & (hr < range_end)]; win = g[(hr >= range_end) & (hr < trade_end)]
@@ -39,6 +45,7 @@ def session_breakout(df, range_start=0.0, range_end=10.0, trade_end=18.0, sl_mod
         first = 1 if fu < fd else -1
         for d in (first,):
             if trend and tr[i0] != d: continue
+            if gate and (stack[i0] == -d or d * stretch[max(i0 - 1, 0)] > 2): continue
             entry = hi if d > 0 else lo
             sl = (lo if d > 0 else hi) if sl_mode == "opposite" else mid
             risk = abs(entry - sl); tp = entry + d * rr * risk
