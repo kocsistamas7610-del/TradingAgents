@@ -34,6 +34,8 @@ jobs:
       - run: npm run ci:install
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm test
+      - run: python3 -m unittest bridge/test_mt5_bridge.py
       - run: npm run compile
       - name: The executable runs as released
         run: sh scripts/smoke.sh dist-bin/tradingagents "$RUNNER_TEMP/smoke"

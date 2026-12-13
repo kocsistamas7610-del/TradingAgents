@@ -20,6 +20,8 @@
     "compile": "npm run build && bun scripts/compile.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p scripts/tsconfig.json",
     "lint": "biome check .",
+    "test": "bun test test",
+    "gate": "node dist/cli/gate.js",
     "format": "biome format --write ."
   },
   "devDependencies": {

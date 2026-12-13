@@ -4,3 +4,7 @@ coverage/
 *.log
 .env
 dist-bin/
+
+# MT5 bridge state
+mt5_bridge_state.json
+__pycache__/

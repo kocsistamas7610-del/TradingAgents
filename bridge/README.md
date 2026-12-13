@@ -1,0 +1,88 @@
+# IC Markets demo: MT5 bridge és Risk Gate
+
+A TradingAgents (Node) nem tudja közvetlenül használni a MetaTrader5 Python csomagot, mert az **csak Windowson** fut.
+Ezért egy kis HTTP bridge fut a Windows gépen az MT5 terminál mellett, és a TradingAgents ezen keresztül olvas
+számlát, árfolyamot, gyertyákat, és ezen keresztül küld (demó) megbízást.
+
+```
+TradingAgents (bármilyen OS)  --HTTP + token-->  mt5_bridge.py (Windows)  -->  MT5 terminál  -->  IC Markets DEMO
+   ├─ quant_snapshot / broker_bars / broker_account
+   ├─ trade_gate   (Risk Gate, kódban: BUY / SELL / NO TRADE + lot)
+   └─ demo_order   (alapból dry-run)
+```
+
+## Telepítés (Windows gép vagy VPS)
+
+1. Telepítsd az IC Markets MetaTrader 5 terminált, és lépj be a **demó** számládra. A jelszó a terminálban marad, ide nem kell.
+2. Python 3.10+ és `pip install -r bridge/requirements.txt`.
+3. Környezeti változók (PowerShell példa):
+
+   ```powershell
+   $env:TA_BRIDGE_TOKEN = "<legalább 16 karakteres véletlen titok>"
+   $env:TA_EXPECTED_LOGIN = "<a demó számlaszámod>"
+   # $env:TA_BRIDGE_ALLOW_ORDERS = "1"   # csak ha demó megbízást is engedsz
+   python bridge\mt5_bridge.py
+   ```
+
+   A bridge nem indul el, ha a terminál nem demó számlára van belépve.
+4. A TradingAgents oldalán:
+
+   ```sh
+   export TRADINGAGENTS_MT5_BRIDGE_URL=http://127.0.0.1:8765
+   export TRADINGAGENTS_MT5_BRIDGE_TOKEN=<ugyanaz a titok>
+   # export TRADINGAGENTS_EXECUTION=demo    # különben dry-run
+   tradingagents
+   ```
+
+   Ha a TradingAgents másik gépen fut, a bridge-et ne tedd ki nyílt internetre: SSH tunnel vagy VPN (pl. Tailscale).
+
+## Modell nélkül (ingyenes, determinisztikus út)
+
+A kvantitatív elemzés és a Risk Gate nem igényel LLM-et. A modell csak a mellette/ellene szöveget adja hozzá:
+
+```sh
+npm run build
+npm run gate -- XAUUSD                                  # H4/H1/M15 trend, igazodás, ATR, spread, ATR-stopok
+npm run gate -- XAUUSD buy --sl 2590 --tp 2625          # Risk Gate + SKILL.md blokk (exit 0 = BUY/SELL, 3 = NO TRADE)
+npm run gate -- XAUUSD buy --sl 2590 --tp 2625 --order  # demo_order (alapból dry-run)
+```
+
+## Ingyenes modellek
+
+Az upstream CLI már most is tud OpenAI-kompatibilis szervert (Ollama, vLLM, LM Studio: `docs/models.md`), valamint
+OpenRouter, Google (Gemini) és DeepSeek kulcsot. Ingyenes lehetőségek: helyi Ollama, a Gemini ingyenes kerete, és az OpenRouter
+`:free` modelljei. A broker eszközökkel együtt legalább 64k kontextus kell. Helyi modellnél ez komoly hardvert
+jelent, és a kisebb modellek gyengébben követik az eszközhívásokat. A szabályokat ettől függetlenül a Risk Gate kényszeríti ki.
+
+## Változók
+
+| Változó                                   | Hol    | Alap                  | Mit csinál                                                                          |
+| ----------------------------------------- | ------ | --------------------- | ----------------------------------------------------------------------------------- |
+| `TA_BRIDGE_TOKEN`                         | bridge | (kötelező)            | Bearer token; nélküle nem indul                                                     |
+| `TA_EXPECTED_LOGIN`                       | bridge | –                     | Csak erre a számlára enged megbízást                                                |
+| `TA_BRIDGE_ALLOW_ORDERS`                  | bridge | ki                    | `1`: megbízás küldése engedélyezve (csak demó)                                      |
+| `TA_MAX_RISK_PCT`                         | bridge | 1.0                   | A bridge saját kockázati plafonja (max 1.0)                                         |
+| `TA_MAX_VOLUME`                           | bridge | 5                     | Lot plafon                                                                          |
+| `TA_SERVER_UTC_OFFSET_HOURS`              | bridge | 2                     | IC Markets szerveridő (nyári időben 3); zárt piacnál ebből látszik, hogy régi az ár |
+| `TA_BRIDGE_HOST` / `TA_BRIDGE_PORT`       | bridge | 127.0.0.1 / 8765      |                                                                                     |
+| `TA_BRIDGE_STATE`                         | bridge | mt5_bridge_state.json | A csúcs-equity (drawdown alapja); törlése nullázza                                  |
+| `TRADINGAGENTS_MT5_BRIDGE_URL` / `_TOKEN` | app    | –                     | A bridge címe és tokenje                                                            |
+| `TRADINGAGENTS_EXECUTION`                 | app    | dry-run               | Csak a pontosan `demo` érték küld megbízást                                         |
+| `TRADINGAGENTS_RISK_PCT`                  | app    | 0.5                   | Kockázat / kötés, max 1.0                                                           |
+| `TRADINGAGENTS_COMMISSION_PER_LOT`        | app    | 7                     | Oda-vissza jutalék / lot (Raw Spread számla)                                        |
+
+## Biztonsági rétegek
+
+1. **Risk Gate (app):** maga olvassa a számlát, a szimbólumot, az élő árat és a H4/M15 gyertyákat, és a szabálykönyv
+   minden pontját kódban ellenőrzi (`src/compute/trade-gate.ts`), a H4 trend elleni kötést és az elnyúlt (>2 ATR) M15
+   gyertya üldözését is. A modell nem adhat lotot.
+2. **Két kapcsoló:** a megbízáshoz `TRADINGAGENTS_EXECUTION=demo` **és** `TA_BRIDGE_ALLOW_ORDERS=1` is kell.
+3. **Bridge:** a Risk Gate-től függetlenül újra ellenőrzi a demó számlát, a számlaszámot, az SL/TP-t, az R:R-t, a
+   kockázatot és a gridet, majd `order_check`, és csak utána `order_send`.
+
+## Ismert korlátok
+
+- Napi P/L: a szerver szerinti nap éjfélétől számol (IC Markets: GMT+2/+3), a lezárt kötések és a nyitott pozíciók eredményével.
+- A broker eszközökkel együtt a kérés nagyobb: legalább 64k kontextusú modell kell (a 32k-s helyi modellek nem férnek bele).
+- Gazdasági naptár nincs bekötve: hírkockázatot a modell csak ellenérvként jelezhet.
+- Tesztek: `npm test` (Risk Gate) és `python -m unittest bridge/test_mt5_bridge.py` (bridge-ellenőrzések). Az élő MT5 hívásokat csak Windowson lehet kipróbálni.

@@ -21,6 +21,14 @@ export const ENV = {
   sync: envName("SYNC"),
   /** Set to anything: no check for a newer release. */
   noUpdateCheck: envName("NO_UPDATE_CHECK"),
+  /** The MT5 bridge next to the IC Markets demo terminal (bridge/mt5_bridge.py), and its token. */
+  mt5BridgeUrl: envName("MT5_BRIDGE_URL"),
+  mt5BridgeToken: envName("MT5_BRIDGE_TOKEN"),
+  /** dry-run (default) or demo: whether demo_order sends orders to the demo account. */
+  execution: envName("EXECUTION"),
+  /** Risk per trade in percent (0.5 by default, at most 1.0) and round-turn commission per lot. */
+  riskPct: envName("RISK_PCT"),
+  commissionPerLot: envName("COMMISSION_PER_LOT"),
 } as const;
 
 /** Where each hosted provider's key is looked for in the environment, in order: the first set is used. */
