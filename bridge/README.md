@@ -57,6 +57,7 @@ elnyúltsággal, entry/SL/TP/lot/R:R értékkel) egy sorként bekerül a jelzés
 
 ```sh
 npm run journal -- signals --last 20            # a legutóbbi gate futások
+npm run journal -- paper --last 20              # a dry-run papír-kötései (R-ben, külön a valódiaktól)
 npm run journal -- stats --days 30              # win rate, átlag R, expectancy, profit factor, max DD
 npm run journal -- stats --days 30 --csv k.csv  # a párosított kötések CSV-ben
 ```
@@ -69,6 +70,12 @@ kötéseket is:
 - **jelzést követett:** volt átment BUY/SELL a kötés irányában (azt is jelzi, hogy az SL/TP a jelzésé maradt-e);
 - **NO TRADE ellenére:** az utolsó jelzés NO TRADE volt;
 - **jelzés nélkül:** nem volt gate futás.
+
+**Papír-kötések (dry-run):** a `npm run session` minden kitöltött stop belépőt rögzít a `paper.jsonl`-be (a
+jelzésnapló mellett), és egy későbbi futás (pl. 21:05) beírja az eredményt is: TP, SL vagy nap végi zárás, R-ben,
+költséggel. Ha a futás már a kitöltés után indul, a tervet és a gate döntését akkor is naplózza (későiként
+jelölve). Visszatöltés a brókeres gyertyákból, ugyanazzal a számítással: `npm run session -- BTCUSD --since
+2026-12-14`. A `journal stats` ezeket külön, „papír” címkével mutatja, a valódi demó kötésekkel soha nem keveri.
 
 Az R a nettó eredmény (jutalékkal, swappal) osztva azzal, amit a nyitáskori SL kockáztatott. Ha a kötésen nem
 volt SL, nincs R értéke, és szabályszegésként jelenik meg. 30 kötés alatt a statisztika zaj, és ezt ki is írja.

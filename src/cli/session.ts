@@ -4,15 +4,20 @@
  * it places nothing (demo_order does not send stop orders yet).
  *
  *   node dist/cli/session.js BTCUSD [--rule BTC_A4] [--risk 0.4] [--json out.json]
+ *   node dist/cli/session.js BTCUSD --since 2026-12-01     backfill the paper journal from the bars
+ *   node dist/cli/session.js BTCUSD --day 2026-12-14       one day only
  *
  * Run it after the range closes (BTC: 15:35 Zürich, gold: 16:35 Zürich). Run it again later to see
- * what the day did (triggered side, open or closed, R so far).
+ * what the day did (triggered side, open or closed, R so far). Every triggered trade goes to the paper
+ * journal (paper.jsonl), and its result when a later run sees it close: `journal paper` shows them.
  * Exit code: 0 when a stop order passed the gate, 3 for NO TRADE, 1 for a failure, 2 for usage.
  */
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { type PaperTrade, paperOf } from "../compute/paper.js";
 import {
   type Bracket,
+  type DayPlan,
   DEFAULT_SESSION_COSTS,
   dailyContext,
   dayOf,
@@ -21,13 +26,16 @@ import {
   planDay,
   ruleFor,
   type SessionRule,
+  type SessionTrade,
   serverHour,
   statusLine,
 } from "../compute/session-breakout.js";
-import { brokerFromEnv } from "../config/broker.js";
-import { tradeGateTool } from "../tools/broker.js";
+import { brokerFromEnv, paperPath } from "../config/broker.js";
+import { PaperJournal } from "../store/paper-journal.js";
+import { type BrokerSettings, tradeGateTool } from "../tools/broker.js";
 
-const USAGE = "usage: session <SYMBOL> [--rule BTC_A4|XAU_A3T] [--risk 0.4] [--json out.json]";
+const USAGE =
+  "usage: session <SYMBOL> [--rule BTC_A4|XAU_A3T] [--risk 0.4] [--json out.json] [--since YYYY-MM-DD | --day YYYY-MM-DD]";
 
 function payloadOf<P>(answer: { payload: P } | { text: string }): P {
   if ("text" in answer) throw new Error(answer.text);
@@ -44,16 +52,20 @@ async function main(): Promise<number> {
       rule: { type: "string" },
       risk: { type: "string", default: "0.4" },
       json: { type: "string" },
+      since: { type: "string" },
+      day: { type: "string" },
     },
   });
   const [symbol] = positionals;
   const rule = symbol ? ruleFor(symbol, values.rule) : null;
   const risk = Number(values.risk);
-  if (!symbol || !rule || !(risk > 0 && risk <= 1)) {
+  const dateOk = (value: string | undefined) => value === undefined || /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (!symbol || !rule || !(risk > 0 && risk <= 1) || !dateOk(values.since) || !dateOk(values.day)) {
     console.error(USAGE);
     return 2;
   }
   const settings = brokerFromEnv(process.env);
+  const paper = settings.paper ?? new PaperJournal(paperPath(process.env));
   const signal = AbortSignal.timeout(60_000);
   const answer = await settings.bridge.bars(rule.symbol, "M15", 4000, signal);
   const bars = answer.bars;
@@ -74,6 +86,34 @@ async function main(): Promise<number> {
     commission: 0,
     slippage: 0,
   };
+  if (values.since || values.day) {
+    const from = (values.day ?? values.since) as string;
+    const through = values.day ?? day;
+    const days = [...new Set(bars.map((bar) => dayOf(bar.time)))].filter((d) => d >= from && d <= through);
+    console.log(`## Papír-napló visszatöltése: ${rule.label}, ${from} – ${through} (${days.length} nap)`);
+    for (const one of days) {
+      const dayPlan = planDay(bars, rule, one, ctx);
+      if (dayPlan.skip) {
+        console.log(`- ${one}: NO TRADE – ${dayPlan.skip}`);
+        continue;
+      }
+      const dayTrade = followDay(bars, rule, dayPlan, costs);
+      if (!dayTrade) {
+        console.log(`- ${one}: nem volt kitörés`);
+        continue;
+      }
+      const existing = await paper.get(`${rule.id}:${one}`);
+      const record = paperOf(
+        dayTrade,
+        rule,
+        existing ? gateFields(existing) : { ...NO_GATE, risk_pct: risk, source: "backfill" },
+        new Date(),
+      );
+      const wrote = await paper.save(record);
+      console.log(`- ${one}: ${tradeLine(record)}${wrote ? " – rögzítve" : " – már a naplóban"}`);
+    }
+    return 0;
+  }
   console.log(`## Szekció-kitörés: ${rule.label}`);
   console.log(`**${statusLine(rule)}**`);
   console.log(
@@ -97,8 +137,9 @@ async function main(): Promise<number> {
   const trade = followDay(bars, rule, plan, costs);
   if (trade) {
     const open = trade.reason === "END";
+    const note = await recordPaper(settings, paper, rule, plan, trade, risk, eodUtcOf(last.time, day, rule));
     console.log(
-      `\n### Ma már ${open ? "NYITOTT" : "LEZÁRULT"} kitörés (dry-run követés)\n- ${trade.side.toUpperCase()} stop ${trade.entry.toFixed(2)} betelt ${trade.fill_time.slice(11, 16)} szerveridő; SL ${trade.stop_loss}, TP ${trade.take_profit.toFixed(2)}\n- ${open ? `Jelenleg ${trade.r.toFixed(2)}R (utolsó záróár). Kényszerzárás ${zh(rule.eod)} Zürich.` : `Kilépés: ${trade.reason} ${trade.exit_time.slice(11, 16)} → ${trade.r.toFixed(2)}R (költséggel)`}\n- Új belépő ma nincs (napi max. 1, nem üldözzük).`,
+      `\n### Ma már ${open ? "NYITOTT" : "LEZÁRULT"} kitörés (dry-run követés)\n- ${trade.side.toUpperCase()} stop ${trade.entry.toFixed(2)} betelt ${trade.fill_time.slice(11, 16)} szerveridő; SL ${trade.stop_loss}, TP ${trade.take_profit.toFixed(2)}\n- ${open ? `Jelenleg ${trade.r.toFixed(2)}R (utolsó záróár). Kényszerzárás ${zh(rule.eod)} Zürich.` : `Kilépés: ${trade.reason} ${trade.exit_time.slice(11, 16)} → ${trade.r.toFixed(2)}R (költséggel)`}\n- Új belépő ma nincs (napi max. 1, nem üldözzük).\n- Papír-napló: ${note}`,
     );
     if (values.json) writeFileSync(values.json, `${JSON.stringify({ ...result, trade }, null, 2)}\n`);
     return 3;
@@ -117,7 +158,7 @@ async function main(): Promise<number> {
   // The forced close in real UTC for the gate and the bridge: the bars are in server time, so take the
   // server's offset from the latest bar (opened at most one bar ago).
   const offsetH = Math.round((Date.parse(last.time) - Date.now()) / 3_600_000);
-  const eodUtc = new Date(Date.parse(`${day}T00:00:00Z`) + (rule.eod - offsetH) * 3_600_000).toISOString();
+  const eodUtc = eodUtcOf(last.time, day, rule);
   console.log(
     `- Szerver eltolás: UTC${offsetH >= 0 ? "+" : ""}${offsetH}; kényszerzárás ${eodUtc.slice(11, 16)} UTC`,
   );
@@ -142,6 +183,116 @@ async function main(): Promise<number> {
   }
   if (values.json) writeFileSync(values.json, `${JSON.stringify({ ...result, gated }, null, 2)}\n`);
   return passed ? 0 : 3;
+}
+
+/** The forced close in real UTC: the bars are in server time, offset from the latest bar's open. */
+function eodUtcOf(lastTime: string, day: string, rule: SessionRule): string {
+  const offsetH = Math.round((Date.parse(lastTime) - Date.now()) / 3_600_000);
+  return new Date(Date.parse(`${day}T00:00:00Z`) + (rule.eod - offsetH) * 3_600_000).toISOString();
+}
+
+const NO_GATE: Pick<PaperTrade, "lot" | "risk_amount" | "gate_decision" | "gate_violations" | "gate_late"> = {
+  lot: null,
+  risk_amount: null,
+  gate_decision: null,
+  gate_violations: [],
+  gate_late: false,
+};
+
+function gateFields(
+  one: PaperTrade,
+): Pick<
+  PaperTrade,
+  "risk_pct" | "lot" | "risk_amount" | "gate_decision" | "gate_violations" | "gate_late" | "source"
+> {
+  return {
+    risk_pct: one.risk_pct,
+    lot: one.lot,
+    risk_amount: one.risk_amount,
+    gate_decision: one.gate_decision,
+    gate_violations: one.gate_violations,
+    gate_late: one.gate_late,
+    source: one.source,
+  };
+}
+
+function tradeLine(one: PaperTrade): string {
+  return `${one.side.toUpperCase()} @ ${one.entry}, SL ${one.stop_loss}, TP ${one.take_profit}, kitöltés ${one.fill_time.slice(11, 16)} → ${one.state === "open" ? `nyitott (${one.r} R)` : `${one.reason} ${one.r} R`}`;
+}
+
+/**
+ * Put a triggered trade in the paper journal. The first time, the gate decision comes from the run that
+ * placed the plan (the signal journal), or, when that run never happened (a late run after the fill), from
+ * the gate now, marked late. Later runs only add the result once it closes.
+ */
+async function recordPaper(
+  settings: BrokerSettings,
+  paper: PaperJournal,
+  rule: SessionRule,
+  plan: DayPlan,
+  trade: SessionTrade,
+  risk: number,
+  eodUtc: string,
+): Promise<string> {
+  try {
+    const existing = await paper.get(`${rule.id}:${trade.day}`);
+    let fields: ReturnType<typeof gateFields>;
+    if (existing) {
+      fields = gateFields(existing);
+    } else {
+      const order = plan.orders.find((one) => one.side === trade.side);
+      const { signals } = settings.journal ? await settings.journal.read() : { signals: [] };
+      const since = Date.now() - 20 * 3_600_000;
+      const earlier = order
+        ? [...signals]
+            .reverse()
+            .find(
+              (one) =>
+                one.symbol.toUpperCase() === rule.symbol.toUpperCase() &&
+                one.side === trade.side &&
+                one.order_type === "stop" &&
+                Date.parse(one.time) >= since &&
+                one.entry !== null &&
+                Math.abs(one.entry - order.entry) <= Math.abs(order.entry - order.stop_loss) * 0.05,
+            )
+        : undefined;
+      if (earlier) {
+        fields = {
+          risk_pct: risk,
+          lot: earlier.lot,
+          risk_amount: earlier.risk_amount,
+          gate_decision: earlier.decision,
+          gate_violations: earlier.violations,
+          gate_late: false,
+          source: "live",
+        };
+      } else if (order && plan.range) {
+        // A late run: the plan and the gate were never recorded. Run the gate now so both are in the
+        // signal journal; its live checks see a later quote, so its decision is for the record only.
+        const gate = payloadOf(
+          await tradeGateTool(settings).run(proposalOf(rule, order, plan.range, risk, eodUtc), {
+            signal: AbortSignal.timeout(60_000),
+          }),
+        );
+        fields = {
+          risk_pct: risk,
+          lot: gate.lot,
+          risk_amount: gate.risk_amount_target,
+          gate_decision: gate.decision,
+          gate_violations: gate.violations,
+          gate_late: true,
+          source: "live",
+        };
+      } else {
+        fields = { ...NO_GATE, risk_pct: risk, source: "live" };
+      }
+    }
+    const record = paperOf(trade, rule, fields, new Date());
+    const wrote = await paper.save(record);
+    return `${wrote ? "rögzítve" : "változatlan"} (${record.state === "open" ? "nyitott" : `lezárt, ${record.reason} ${record.r} R`}; gate ${record.gate_decision ?? "n/a"}${record.gate_late ? ", késői" : ""})`;
+  } catch (error) {
+    return `NEM írható (${paper.path}): ${error instanceof Error ? error.message : String(error)}`;
+  }
 }
 
 function proposalOf(
