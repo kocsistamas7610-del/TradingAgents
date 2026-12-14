@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { journalStats, matchTrades, type SignalRecord, statsText } from "../compute/journal.js";
 import { alignmentOf, type Bar, type Structure, structureOf } from "../compute/market-structure.js";
+import { paperPerformance, paperText } from "../compute/paper.js";
 import {
   type AccountState,
   type Exposure,
@@ -21,6 +22,7 @@ import {
 } from "../compute/trade-gate.js";
 import { tradeReport } from "../compute/trade-report.js";
 import type { BridgeAccount, BridgeSymbol, Mt5Bridge } from "../data/mt5/bridge.js";
+import type { PaperJournal } from "../store/paper-journal.js";
 import type { SignalJournal } from "../store/signal-journal.js";
 import { smcSetupsTool } from "./smc.js";
 import { defineTool, type Tool } from "./tool.js";
@@ -36,6 +38,8 @@ export type BrokerSettings = {
   now?: () => Date;
   /** Where every gate run is recorded; nothing is recorded when unset. */
   journal?: SignalJournal;
+  /** The dry-run's paper trades, shown beside the real ones and never mixed in. */
+  paper?: PaperJournal;
 };
 
 const SOURCE = "MT5 bridge (IC Markets demo)";
@@ -579,19 +583,21 @@ export function journalStatsTool(settings: BrokerSettings) {
       "The trade journal: the demo account's closed trades in the last N days from MT5 history, each matched to the " +
       "Risk Gate run it followed (or flagged as taken against NO TRADE or with no signal), with win rate, average R, " +
       "expectancy, profit factor and max drawdown, overall, for signal-following trades only, and per symbol, plus " +
-      "discipline counts. Under 30 trades the figures are noise: say so.",
+      "discipline counts; and, apart and labelled as paper, the dry-run's paper trades in R. Under 30 trades the figures are noise: say so.",
     kind: "data",
     parallelSafe: true,
     input: z.object({ days: z.number().int().min(1).max(365).default(30) }),
     label: ({ days }) => `${days} nap`,
     async run({ days }, { signal }) {
       const { history, stats } = await readJournal(settings, days, signal);
+      const paper = settings.paper ? await settings.paper.trades() : [];
       return {
         payload: {
           login: history.login,
           currency: history.currency,
           ...stats,
-          text: statsText(stats, history.currency),
+          paper: paperPerformance(paper),
+          text: `${statsText(stats, history.currency)}\n\n${paperText(paper)}`,
         },
         provenance: {
           source: SOURCE,

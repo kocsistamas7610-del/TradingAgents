@@ -4,6 +4,7 @@
 import { dirname, join } from "node:path";
 import { policyOf } from "../compute/trade-gate.js";
 import { Mt5Bridge } from "../data/mt5/bridge.js";
+import { PaperJournal } from "../store/paper-journal.js";
 import { SignalJournal } from "../store/signal-journal.js";
 import type { BrokerSettings, ExecutionMode } from "../tools/broker.js";
 import { ENV } from "./env.js";
@@ -38,6 +39,7 @@ export function brokerFromEnv(
     policyNotes: notes,
     execution,
     journal: new SignalJournal(journalPath(env)),
+    paper: new PaperJournal(paperPath(env)),
   };
 }
 
@@ -45,6 +47,11 @@ export function brokerFromEnv(
 export function journalPath(env: Record<string, string | undefined>): string {
   const given = env[ENV.journal]?.trim();
   return given || join(homeDir(env as NodeJS.ProcessEnv), "journal", "signals.jsonl");
+}
+
+/** The paper-trade journal (dry-run trades), beside the signal journal. */
+export function paperPath(env: Record<string, string | undefined>): string {
+  return join(dirname(journalPath(env)), "paper.jsonl");
 }
 
 /** The LLM spend ledger, beside the signal journal. */

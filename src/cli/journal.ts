@@ -4,14 +4,17 @@
  *
  *   node dist/cli/journal.js stats [--days 30] [--csv trades.csv]   performance and discipline
  *   node dist/cli/journal.js signals [--last 20]                     the latest gate runs
+ *   node dist/cli/journal.js paper [--last 20]                       the dry-run's paper trades
  */
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { statsText, tradesCsv } from "../compute/journal.js";
+import { paperText } from "../compute/paper.js";
 import { brokerFromEnv } from "../config/broker.js";
 import { readJournal } from "../tools/broker.js";
 
-const USAGE = "usage: journal stats [--days 30] [--csv <file>] | journal signals [--last 20]";
+const USAGE =
+  "usage: journal stats [--days 30] [--csv <file>] | journal signals [--last 20] | journal paper [--last 20]";
 
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -38,6 +41,11 @@ async function main(): Promise<number> {
       console.log(`nincs még jelzés a naplóban (${settings.journal?.path ?? "nincs napló"})`);
     return 0;
   }
+  const paper = settings.paper ? await settings.paper.trades() : [];
+  if (command === "paper") {
+    console.log(paperText(paper, Number(values.last)));
+    return 0;
+  }
   if (command !== "stats") {
     console.error(USAGE);
     return 2;
@@ -47,12 +55,22 @@ async function main(): Promise<number> {
     console.error(USAGE);
     return 2;
   }
-  const { history, matched, stats } = await readJournal(settings, days, AbortSignal.timeout(60_000));
-  console.log(statsText(stats, history.currency));
-  if (values.csv) {
-    await writeFile(values.csv, `${tradesCsv(matched)}\n`, "utf8");
-    console.log(`\n${matched.length} kötés kiírva: ${values.csv}`);
+  const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const paperBlock = paperText(paper.filter((one) => one.day >= since));
+  try {
+    const { history, matched, stats } = await readJournal(settings, days, AbortSignal.timeout(60_000));
+    console.log(statsText(stats, history.currency));
+    if (values.csv) {
+      await writeFile(values.csv, `${tradesCsv(matched)}\n`, "utf8");
+      console.log(`\n${matched.length} kötés kiírva: ${values.csv}`);
+    }
+  } catch (error) {
+    // The paper trades need no broker: show them even when the bridge is down.
+    console.log(
+      `A demó számla kötései nem olvashatók: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
+  console.log(`\n${paperBlock}`);
   return 0;
 }
 
