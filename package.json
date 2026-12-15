@@ -26,6 +26,7 @@
     "backtest": "node dist/cli/backtest.js",
     "session": "node dist/cli/session.js",
     "session-backtest": "node dist/cli/session-backtest.js",
+    "scalp": "node dist/cli/scalp.js",
     "journal": "node dist/cli/journal.js",
     "analyze": "node dist/cli/analyze.js",
     "spend": "node dist/cli/spend.js",
