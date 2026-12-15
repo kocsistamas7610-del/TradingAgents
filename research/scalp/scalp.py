@@ -111,16 +111,16 @@ def usd(t):
     eq = t.usd.cumsum(); dd = (eq.cummax().clip(lower=0) - eq).max()
     return f"{t.usd.sum():+.0f} USD, max DD {dd:.0f} USD ({dd / BAL * 100:.1f}%), átl. kockázat {t.usd_risk.mean():.1f} USD"
 
-if __name__ == "__main__":
+def main(hyps, title='Arany skalp backteszt'):
     df = load(f"{DATA}/XAUUSD_{TF}.csv")
     df = df[df.index.dayofweek < 5]
     UNTIL = next((a.split("=", 1)[1] for a in sys.argv[3:] if a.startswith("--until=")), None)
     if UNTIL: df = df[df.index < UNTIL]
     split = df.index[int(len(df) * 0.6)]; days = max(1, df.index.normalize().nunique())
-    out = [f"# Arany skalp backteszt ({TF}, {df.index[0]:%Y-%m-%d} → {df.index[-1]:%Y-%m-%d}, {days} kereskedési nap, OOS {split:%Y-%m-%d}-tól)\n",
+    out = [f"# {title} ({TF}, {df.index[0]:%Y-%m-%d} → {df.index[-1]:%Y-%m-%d}, {days} kereskedési nap, OOS {split:%Y-%m-%d}-tól)\n",
            "Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; SL előbb, ha egy báron belül mindkettő. 0,01 lot min, 20 USD/kötés.\n"]
     variants = 0; summary = []
-    for name, fn, grid in S(None):
+    for name, fn, grid in hyps:
         t = run(df, fn(df)); variants += 1
         oos = t[t.time >= split] if len(t) else t; ins = t[t.time < split] if len(t) else t
         ts = run(df, fn(df), "stress")
@@ -142,3 +142,6 @@ if __name__ == "__main__":
         summary.append((name, ok))
     out.append(f"Összesen kipróbált paraméter-változat: {variants}")
     open(OUT, "w", encoding="utf-8").write("\n".join(out) + "\n"); print("\n".join(out))
+
+if __name__ == "__main__":
+    main(S(None))
