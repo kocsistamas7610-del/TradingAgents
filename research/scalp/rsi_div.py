@@ -17,7 +17,7 @@ def cand(o, h, l, c, v, a, r, i, d, wick):
     if v is not None and not (v[i] > v[i - 1] or v[i - 1] > v[i - 2]): return False   # volume rising
     return True
 
-def div(df, mode, w=2, wick=0.4):
+def div(df, mode, w=2, wick=0.4, halfk=False):
     o, h, l, c = (df[k].to_numpy() for k in ("open", "high", "low", "close"))
     v = df.tick_volume.to_numpy() if "tick_volume" in df else None
     a = atr(df).to_numpy(); r = rsi14(df.close); hr = hours(df); tr = h1_trend(df) if mode == "conv" else None
@@ -37,7 +37,7 @@ def div(df, mode, w=2, wick=0.4):
             rmin = min(rr[i], rr[i - 1])
             if mode == "div" and not (x[i] < x[p] and rmin > rr[p]): continue                       # price LL, RSI HL
             if mode == "conv" and not (x[i] > x[p] and rmin > rr[p] and rr[p] >= 38): continue      # price HL, RSI HL
-            ext = l[i] - 0.1 * a[i] if d > 0 else h[i] + 0.1 * a[i]
+            ext = l[i] - (0.5 * (h[i] - l[i]) if halfk else 0.1 * a[i]) if d > 0 else h[i] + (0.5 * (h[i] - l[i]) if halfk else 0.1 * a[i])
             risk = abs(c[i] - ext)
             if risk < 0.3 * a[i] or risk > 4 * a[i]: continue
             sigs.append(dict(i=i + 1, dir=d, kind="mkt", price=None, sl=ext, tp=c[i] + d * 2.0 * risk, expiry=0, hold=10**6))
@@ -46,6 +46,8 @@ def div(df, mode, w=2, wick=0.4):
 HYP = [
   ("K1 RSI divergencia + fordulós szignálgyertya", lambda df, w=2, wk=0.4: div(df, "div", w, wk), dict(w=(2, 3), wk=(0.3, 0.5))),
   ("K2 RSI konvergencia (HL+HL) + szignálgyertya, H1 trend irányában", lambda df, w=2, wk=0.4: div(df, "conv", w, wk), dict(w=(2, 3), wk=(0.3, 0.5))),
+  ("K1h K1, SL ½ k-val a gyertyán túl (Stop-helyszínek)", lambda df, x=0: div(df, "div", halfk=True), dict(x=(0,))),
+  ("K2h K2, SL ½ k-val a gyertyán túl (Stop-helyszínek)", lambda df, x=0: div(df, "conv", halfk=True), dict(x=(0,))),
   ("R0 véletlen alapvonal", lambda df, ho=1: B.rnd(df, 10**6), dict(ho=(1,))),
 ]
 

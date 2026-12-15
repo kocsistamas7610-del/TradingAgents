@@ -2,11 +2,12 @@
 Usage: python m1_to_m15.py <m1.csv> <out_dir>"""
 import sys, os, pandas as pd
 src, out = sys.argv[1], sys.argv[2]
-df = pd.read_csv(src); df.columns = [x.strip().lower().strip("<>") for x in df.columns]
+first = open(src, encoding="utf-8-sig").readline()
+df = pd.read_csv(src, sep="\t" if "\t" in first else ",")   # MT5 export is TAB-separated
+df.columns = [x.strip().strip("<>").lower() for x in df.columns]
 print("columns:", list(df.columns), "rows:", len(df))
-if "time" not in df:
-    if "date" in df and "time" not in df: df["time"] = df["date"]
-    elif "date" in df: df["time"] = df["date"].astype(str) + " " + df["time"].astype(str)
+if "date" in df:
+    df["time"] = df["date"].astype(str).str.replace(".", "-", regex=False) + (" " + df["time"].astype(str) if "time" in df else "")
 df["time"] = pd.to_datetime(df["time"].astype(str).str.replace("Z", "", regex=False))
 for k in ("open", "high", "low", "close"): assert k in df, f"missing {k}"
 if "tick_volume" not in df: df["tick_volume"] = df["tickvol"] if "tickvol" in df else (df["volume"] if "volume" in df else 1)

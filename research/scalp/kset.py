@@ -6,7 +6,7 @@ from scalp import atr, hours
 from rsi_anat import rsi14
 from rsi_div import cand
 
-def kset(df, wmax=22, mr=0.66, wmin=5):
+def kset(df, wmax=22, mr=0.66, wmin=5, halfk=False):
     o, h, l, c = (df[k].to_numpy() for k in ("open", "high", "low", "close"))
     v = df.tick_volume.to_numpy() if "tick_volume" in df else None
     a = atr(df).to_numpy(); r = rsi14(df.close); re = pd.Series(r).ewm(span=39, adjust=False).mean().to_numpy(); hr = hours(df)
@@ -25,13 +25,14 @@ def kset(df, wmax=22, mr=0.66, wmin=5):
             rmin = min(rr[i], rr[i - 1])
             if not (37 <= rmin <= 50): continue                             # wave-2 RSI convergence ends 50-37
             if (rr[p:i + 1] < ee[p:i + 1]).sum() > 1: continue              # RSI below its EMA(39) at most one bar
-            ext = l[i] - 0.1 * a[i] if d > 0 else h[i] + 0.1 * a[i]; risk = abs(c[i] - ext)
+            ext = l[i] - (0.5 * (h[i] - l[i]) if halfk else 0.1 * a[i]) if d > 0 else h[i] + (0.5 * (h[i] - l[i]) if halfk else 0.1 * a[i]); risk = abs(c[i] - ext)
             if risk < 0.3 * a[i] or risk > 4 * a[i]: continue
             sigs.append(dict(i=i + 1, dir=d, kind="mkt", price=None, sl=ext, tp=c[i] + d * 2.0 * risk, expiry=0, hold=10**6))
     return sigs
 
 HYP = [
   ("K3 A szerző K setupja (konvergencia + kis k gyertya)", lambda df, wm=22, mr=0.66: kset(df, wm, mr), dict(wm=(16, 22), mr=(0.5, 0.66))),
+  ("K3h K3, SL ½ k-val a gyertyán túl (Stop-helyszínek)", lambda df, x=0: kset(df, halfk=True), dict(x=(0,))),
   ("R0 véletlen alapvonal", lambda df, ho=1: B.rnd(df, 10**6), dict(ho=(1,))),
 ]
 

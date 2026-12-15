@@ -48,3 +48,10 @@ Az R1 (L = 30–120 bár, 38-as padló) ennél jóval tágabb volt, ezért ez ú
 - S1: RSI-csúcs > 67 a jel előtt 3–13 bárral, azóta RSI ≥ 48, és legalább 15 pontot esett; belépés a szerző fordulós
   szignálgyertyáján, SL a csúcs óta mért mélypont alatt 0,1 ATR, TP 2R. Szomszédok: max szélesség 8/13 × padló 48/50.
   5 változat/adatsor (sling.py). Nem kódolt: „magasabb idősík ne divergáljon (3× TF)”, idősík-optimalizálás.
+
+## Kiegészítés 5 (2026-12-15, futtatás ELŐTT) – 6–8. videó egyben
+- „Célárazás késői helyzetben”: zigzag C = 0,618/1/1,618 × A, „reverse Fib B-ből” 138–162% → már lefedve (C, E1, B1b). Nincs új változat.
+- „Stop-helyszínek”: kezdeti strukturális stop: „ii-es pozícióban a k-n túl ½ k magassággal”. → SL-változat a gyertyás
+  setupokra: SL = gyertya szélsőértéke ∓ 0,5 × gyertyasáv (0,1 ATR helyett): K1h, K2h, K3h, S1h, szomszéd nélkül (+4).
+  Követő stop (momentum-pont, supertrend) a szabálykönyv fix SL/TP-je miatt NEM tesztelhető.
+- „D8 Gyakorlás/Üzlet”: csődkockázat-táblák, várható érték, gyakorló chartok → nincs belépési szabály.
