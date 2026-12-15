@@ -33,3 +33,9 @@ de max 67; a 2. hullám RSI-alja 37–50; a K visszaesés ≤66%; az RSI legfelj
 - K3: a fenti, belépés a szignálgyertya utáni nyitáson, SL a gyertya szélsőértékén túl 0,1 ATR, TP 2R.
   Szomszédok: max szélesség 16/22 × visszaesés 0,5/0,66. 5 változat/adatsor (külön fájl: kset.py).
 Diszkrecionális, nem kódolt: „gyorsulás vezérlőelvek”, idősík-„kalibrálás”, komplex 2-es hullám.
+
+## Kiegészítés 3 (2026-12-15, futtatás ELŐTT) – „Célár bázisból” videó (2:59 óra)
+Konkrét célár-szabály a „Bázis K-k praktikák” dián: nagy grid 62/100/max 162%, kis k grid 262/423/685%, és az ábrán
+a [v] cél = [i] × 161,8% Fib-kivetítés. A kis k grid kiindulópontja a diáról nem egyértelmű → nem kódolom.
+- B1b: B1 változatlan belépéssel/SL-lel, TP = [ii] + 1,618 × [i] hossza (ha < 2R → nincs kötés). Ugyanaz a 4 szomszéd.
+  +5 változat/adatsor. A videó többi része élő chart-elemzés és diszkrecionális példák.
