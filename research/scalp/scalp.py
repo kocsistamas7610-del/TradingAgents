@@ -138,7 +138,9 @@ def main(hyps, title='Arany skalp backteszt'):
         vals = np.array(vals, float); pos = np.nanmean(vals > 0) if len(vals) else 0
         out.append(f"- Szomszédok ({len(vals)}): pozitív {pos * 100:.0f}%, medián {np.nanmedian(vals):+.3f}R, min {np.nanmin(vals):+.3f}R")
         ok = bar(so) and pos >= 0.7
-        out.append(f"- **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): {'✅ ÁTMENT' if ok else '❌ BUKOTT'}**\n")
+        out.append(f"- **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): {'✅ ÁTMENT' if ok else '❌ BUKOTT'}**")
+        lo = so.get("n", 0) >= 60 and so.get("avgR", -1) > 0 and so.get("PF", 0) >= 1.15 and so.get("maxDD_R", 99) <= 15
+        out.append(f"- Laza mérce (OOS ≥60, +, PF≥1,15, DD≤15R; csak papír): {'✅' if lo else '❌'}\n")
         summary.append((name, ok))
     out.append(f"Összesen kipróbált paraméter-változat: {variants}")
     open(OUT, "w", encoding="utf-8").write("\n".join(out) + "\n"); print("\n".join(out))
