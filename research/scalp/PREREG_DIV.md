@@ -39,3 +39,12 @@ Konkrét célár-szabály a „Bázis K-k praktikák” dián: nagy grid 62/100/
 a [v] cél = [i] × 161,8% Fib-kivetítés. A kis k grid kiindulópontja a diáról nem egyértelmű → nem kódolom.
 - B1b: B1 változatlan belépéssel/SL-lel, TP = [ii] + 1,618 × [i] hossza (ha < 2R → nincs kötés). Ugyanaz a 4 szomszéd.
   +5 változat/adatsor. A videó többi része élő chart-elemzés és diszkrecionális példák.
+
+## Kiegészítés 4 (2026-12-15, futtatás ELŐTT) – „Konfigurációk lassulásban” videó (2:59 óra)
+Új, kifejezett szabályok (dia „A csúzli ereje” + Slack-poszt): csúzli szélesség 3–13 gyertya (3–8 erős, 9–13 közepes,
+14–22 gyenge), bika: RSI-csúcs 67 fölött, a jobb láb RSI-minimuma 50+ (48–49 még elmegy), RSI-visszaesés a csúcsról
+15–20 pont (72 → 57–52); medve tükör (min < 34, max legfeljebb 50).
+Az R1 (L = 30–120 bár, 38-as padló) ennél jóval tágabb volt, ezért ez új, szűkebb hipotézis.
+- S1: RSI-csúcs > 67 a jel előtt 3–13 bárral, azóta RSI ≥ 48, és legalább 15 pontot esett; belépés a szerző fordulós
+  szignálgyertyáján, SL a csúcs óta mért mélypont alatt 0,1 ATR, TP 2R. Szomszédok: max szélesség 8/13 × padló 48/50.
+  5 változat/adatsor (sling.py). Nem kódolt: „magasabb idősík ne divergáljon (3× TF)”, idősík-optimalizálás.
