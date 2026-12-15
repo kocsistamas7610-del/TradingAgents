@@ -2,14 +2,14 @@
 
 **Eredmény: egyik előre rögzített skalp-hipotézis sem ment át a mércén. Nincs mérhető előny költség után.**
 
-| Hipotézis | M5 OOS (2026-05-26 →) | M5 teljes | Szomszédok + | M15 független (2022-09 → 2025-07) |
-|---|---|---|---|---|
-| S1 London ORB | 142 köt, PF 0.75, −0.13R | PF 0.85, DD 41R | 0% | PF 0.87 |
-| S2 NY ORB | 111 köt, PF 1.11, +0.05R | PF 0.90, DD 30R | 33% | PF 1.03 |
-| S3 Ázsia-söprés (London) | 66 köt, PF 0.53 | PF 0.69 | 0% | PF 0.64 |
-| S4 London-söprés (NY) | 95 köt, PF 0.84 | PF 0.85 | 0% | PF 0.85 |
-| S5 Trend-pullback | 494 köt, PF 1.09, +0.05R | PF 1.02, DD 56R (3,2 köt/nap) | 67% | PF 0.89 |
-| R0 véletlen | PF 0.96 | PF 0.94 | – | PF 0.78 |
+| Hipotézis                | M5 OOS (2026-05-26 →)    | M5 teljes                     | Szomszédok + | M15 független (2022-09 → 2025-07) |
+| ------------------------ | ------------------------ | ----------------------------- | ------------ | --------------------------------- |
+| S1 London ORB            | 142 köt, PF 0.75, −0.13R | PF 0.85, DD 41R               | 0%           | PF 0.87                           |
+| S2 NY ORB                | 111 köt, PF 1.11, +0.05R | PF 0.90, DD 30R               | 33%          | PF 1.03                           |
+| S3 Ázsia-söprés (London) | 66 köt, PF 0.53          | PF 0.69                       | 0%           | PF 0.64                           |
+| S4 London-söprés (NY)    | 95 köt, PF 0.84          | PF 0.85                       | 0%           | PF 0.85                           |
+| S5 Trend-pullback        | 494 köt, PF 1.09, +0.05R | PF 1.02, DD 56R (3,2 köt/nap) | 67%          | PF 0.89                           |
+| R0 véletlen              | PF 0.96                  | PF 0.94                       | –            | PF 0.78                           |
 
 Mérce: OOS ≥100 kötés, költség után pozitív, PF ≥1,3, DD ≤12R, szomszédok ≥70% pozitív, M15 proxy nem negatív.
 Legjobb (S5): PF 1,02 a teljes M5-ön – ez a véletlen alapvonal szintje. DD 56R × 20 USD ≈ 890 USD (17,7%) → a −5%-os DD-stop
@@ -29,6 +29,7 @@ Korlátok: M5 csak ~17 hónap (99 999 bár), OOS ~6,5 hónap; báron belül SL-e
 Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; SL előbb, ha egy báron belül mindkettő. 0,01 lot min, 20 USD/kötés.
 
 ## S1 London ORB skalp
+
 - Teljes: 336 köt, 41.7% nyerő, -0.075R/köt, PF 0.85, DD 40.9R, t -1.28; 0.92 köt/nap; -407 USD, max DD 636 USD (12.7%), átl. kockázat 15.9 USD
 - Költség az R %-ában: medián 4% (+ bár-spread), átl. SL-táv 8.42 USD; kilépések: {'SL': 150, 'TIME': 142, 'TP': 44}
 - IS: 194 köt, 43.8% nyerő, -0.035R/köt, PF 0.93, DD 21.9R, t -0.44
@@ -38,6 +39,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## S2 NY ORB skalp
+
 - Teljes: 253 köt, 44.3% nyerő, -0.048R/köt, PF 0.9, DD 30.1R, t -0.74; 0.69 köt/nap; -223 USD, max DD 460 USD (9.2%), átl. kockázat 15.3 USD
 - Költség az R %-ában: medián 3% (+ bár-spread), átl. SL-táv 12.57 USD; kilépések: {'TIME': 118, 'SL': 104, 'TP': 31}
 - IS: 142 köt, 40.1% nyerő, -0.122R/köt, PF 0.77, DD 26.7R, t -1.39
@@ -47,6 +49,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## S3 Ázsia-söprés fordulós (London)
+
 - Teljes: 145 köt, 29.0% nyerő, -0.223R/köt, PF 0.69, DD 34.3R, t -2.09; 0.40 köt/nap; -572 USD, max DD 612 USD (12.2%), átl. kockázat 17.7 USD
 - Költség az R %-ában: medián 9% (+ bár-spread), átl. SL-táv 4.45 USD; kilépések: {'SL': 100, 'TP': 38, 'TIME': 7}
 - IS: 79 köt, 34.2% nyerő, -0.102R/köt, PF 0.85, DD 13.2R, t -0.68
@@ -56,6 +59,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## S4 London-söprés fordulós (NY)
+
 - Teljes: 262 köt, 32.4% nyerő, -0.104R/köt, PF 0.85, DD 31.7R, t -1.26; 0.72 köt/nap; -460 USD, max DD 557 USD (11.1%), átl. kockázat 16.8 USD
 - Költség az R %-ában: medián 5% (+ bár-spread), átl. SL-táv 6.77 USD; kilépések: {'SL': 170, 'TP': 73, 'TIME': 19}
 - IS: 167 köt, 31.7% nyerő, -0.103R/köt, PF 0.85, DD 31.7R, t -0.99
@@ -65,6 +69,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## S5 Trend-pullback skalp
+
 - Teljes: 1174 köt, 40.8% nyerő, 0.012R/köt, PF 1.02, DD 56.1R, t 0.33; 3.22 köt/nap; +134 USD, max DD 886 USD (17.7%), átl. kockázat 15.7 USD
 - Költség az R %-ában: medián 4% (+ bár-spread), átl. SL-táv 9.66 USD; kilépések: {'SL': 600, 'TIME': 303, 'TP': 271}
 - IS: 680 köt, 40.6% nyerő, -0.017R/köt, PF 0.97, DD 45.2R, t -0.36
@@ -74,6 +79,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## R0 véletlen alapvonal
+
 - Teljes: 635 köt, 36.2% nyerő, -0.036R/köt, PF 0.94, DD 35.8R, t -0.68; 1.74 köt/nap; -425 USD, max DD 653 USD (13.1%), átl. kockázat 16.2 USD
 - Költség az R %-ában: medián 5% (+ bár-spread), átl. SL-táv 7.78 USD; kilépések: {'SL': 384, 'TP': 169, 'TIME': 82}
 - IS: 369 köt, 36.3% nyerő, -0.041R/köt, PF 0.93, DD 24.9R, t -0.61
@@ -88,10 +94,10 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 
 # M15 független proxy (2022-09 → 2025-07-18)
 
-
 Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; SL előbb, ha egy báron belül mindkettő. 0,01 lot min, 20 USD/kötés.
 
 ## S1 London ORB skalp
+
 - Teljes: 643 köt, 43.4% nyerő, -0.066R/köt, PF 0.87, DD 52.9R, t -1.59; 0.88 köt/nap; -802 USD, max DD 979 USD (19.6%), átl. kockázat 18.3 USD
 - Költség az R %-ában: medián 11% (+ bár-spread), átl. SL-táv 3.40 USD; kilépések: {'TIME': 305, 'SL': 260, 'TP': 78}
 - IS: 389 köt, 42.7% nyerő, -0.08R/köt, PF 0.83, DD 39.3R, t -1.59
@@ -101,6 +107,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## S2 NY ORB skalp
+
 - Teljes: 644 köt, 45.2% nyerő, 0.014R/köt, PF 1.03, DD 37.8R, t 0.33; 0.88 köt/nap; +233 USD, max DD 616 USD (12.3%), átl. kockázat 16.9 USD
 - Költség az R %-ában: medián 6% (+ bár-spread), átl. SL-táv 6.18 USD; kilépések: {'TIME': 308, 'SL': 239, 'TP': 97}
 - IS: 389 köt, 43.7% nyerő, -0.006R/köt, PF 0.99, DD 23.7R, t -0.11
@@ -110,6 +117,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## S3 Ázsia-söprés fordulós (London)
+
 - Teljes: 336 köt, 32.1% nyerő, -0.243R/köt, PF 0.64, DD 84.3R, t -3.82; 0.46 köt/nap; -1500 USD, max DD 1546 USD (30.9%), átl. kockázat 18.8 USD
 - Költség az R %-ában: medián 15% (+ bár-spread), átl. SL-táv 2.49 USD; kilépések: {'SL': 203, 'TP': 68, 'TIME': 65}
 - IS: 211 köt, 34.1% nyerő, -0.185R/köt, PF 0.72, DD 45.6R, t -2.26
@@ -119,6 +127,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## S4 London-söprés fordulós (NY)
+
 - Teljes: 438 köt, 39.3% nyerő, -0.09R/köt, PF 0.85, DD 56.4R, t -1.54; 0.60 köt/nap; -724 USD, max DD 1007 USD (20.1%), átl. kockázat 17.7 USD
 - Költség az R %-ában: medián 8% (+ bár-spread), átl. SL-táv 4.46 USD; kilépések: {'SL': 239, 'TIME': 108, 'TP': 91}
 - IS: 260 köt, 40.0% nyerő, -0.081R/köt, PF 0.86, DD 29.5R, t -1.06
@@ -128,6 +137,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## S5 Trend-pullback skalp
+
 - Teljes: 1425 köt, 40.8% nyerő, -0.051R/köt, PF 0.89, DD 95.5R, t -1.93; 1.95 köt/nap; -1376 USD, max DD 1690 USD (33.8%), átl. kockázat 16.7 USD
 - Költség az R %-ában: medián 6% (+ bár-spread), átl. SL-táv 6.63 USD; kilépések: {'TIME': 757, 'SL': 503, 'TP': 165}
 - IS: 863 köt, 39.4% nyerő, -0.07R/köt, PF 0.84, DD 72.4R, t -2.08
@@ -137,6 +147,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## R0 véletlen alapvonal
+
 - Teljes: 500 köt, 36.8% nyerő, -0.125R/köt, PF 0.78, DD 75.3R, t -2.5; 0.69 köt/nap; -1110 USD, max DD 1349 USD (27.0%), átl. kockázat 17.4 USD
 - Költség az R %-ában: medián 7% (+ bár-spread), átl. SL-táv 5.07 USD; kilépések: {'SL': 248, 'TIME': 175, 'TP': 77}
 - IS: 288 köt, 36.5% nyerő, -0.185R/köt, PF 0.68, DD 60.8R, t -2.9

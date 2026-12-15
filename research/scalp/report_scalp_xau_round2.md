@@ -2,13 +2,13 @@
 
 **Eredmény: egyik új szabály sem ment át. Három kör, összesen 102 paraméter-változat (1. kör 52, 2. kör 40, 3. kör 10), egyik sem éri el a mércét.**
 
-| Hipotézis | OOS | Teljes | Szomszédok + |
-|---|---|---|---|
-| N1 VWAP-visszatérés (M5) | 300 köt, PF 1.06 | PF 1.05, DD 31R | 67% |
-| N2 Volatilitás-összehúzódás kitörés (M5) | 183 köt, PF 0.97 | PF 0.76 | 0% |
-| N3 Impulzus-momentum (M5) | 165 köt, PF 0.97 | PF 0.89 | 0% |
-| N4 M15 trend + M5 RSI (M5) | 123 köt, PF 1.22, DD 12.1R | PF 1.21, +537 USD/17 hó | 67% |
-| N5 = N4 egy idősíkkal feljebb, 4 év M15 | 133 köt, PF 0.89 | PF 0.90 | 0% |
+| Hipotézis                                | OOS                        | Teljes                  | Szomszédok + |
+| ---------------------------------------- | -------------------------- | ----------------------- | ------------ |
+| N1 VWAP-visszatérés (M5)                 | 300 köt, PF 1.06           | PF 1.05, DD 31R         | 67%          |
+| N2 Volatilitás-összehúzódás kitörés (M5) | 183 köt, PF 0.97           | PF 0.76                 | 0%           |
+| N3 Impulzus-momentum (M5)                | 165 köt, PF 0.97           | PF 0.89                 | 0%           |
+| N4 M15 trend + M5 RSI (M5)               | 123 köt, PF 1.22, DD 12.1R | PF 1.21, +537 USD/17 hó | 67%          |
+| N5 = N4 egy idősíkkal feljebb, 4 év M15  | 133 köt, PF 0.89           | PF 0.90                 | 0%           |
 
 N4 volt a legközelebb (OOS PF 1,22, DD 12,1R, szomszédok 67%), de nem éri el a PF 1,3-at, és amikor ugyanazt a logikát
 a 4 éves M15 adaton (N5) teszteltük, veszteséges lett → az N4 jó szakasza valószínűleg a rövid (17 hónapos) minta szerencséje.
@@ -21,6 +21,7 @@ Az N4-et M15-ön nem lehet közvetlenül ellenőrizni (M5 trigger kell hozzá). 
 Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; SL előbb, ha egy báron belül mindkettő. 0,01 lot min, 20 USD/kötés.
 
 ## N1 VWAP-visszatérés
+
 - Teljes: 677 köt, 38.8% nyerő, 0.032R/köt, PF 1.05, DD 30.9R, t 0.64; 1.85 köt/nap; +280 USD, max DD 555 USD (11.1%), átl. kockázat 16.0 USD
 - Költség az R %-ában: medián 4% (+ bár-spread), átl. SL-táv 8.77 USD; kilépések: {'SL': 376, 'TP': 182, 'TIME': 119}
 - IS: 377 köt, 39.0% nyerő, 0.031R/köt, PF 1.05, DD 30.9R, t 0.46
@@ -30,6 +31,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## N2 Volatilitás-összehúzódás kitörés
+
 - Teljes: 431 köt, 35.3% nyerő, -0.138R/köt, PF 0.76, DD 70.2R, t -2.52; 1.18 köt/nap; -861 USD, max DD 1118 USD (22.4%), átl. kockázat 15.3 USD
 - Költség az R %-ában: medián 3% (+ bár-spread), átl. SL-táv 10.14 USD; kilépések: {'SL': 228, 'TIME': 126, 'TP': 69, 'EOD': 8}
 - IS: 248 köt, 31.9% nyerő, -0.229R/köt, PF 0.62, DD 67.1R, t -3.31
@@ -39,6 +41,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## N3 Impulzus-momentum
+
 - Teljes: 420 köt, 33.6% nyerő, -0.072R/köt, PF 0.89, DD 48.9R, t -1.1; 1.15 köt/nap; -403 USD, max DD 726 USD (14.5%), átl. kockázat 16.6 USD
 - Költség az R %-ában: medián 5% (+ bár-spread), átl. SL-táv 6.98 USD; kilépések: {'SL': 273, 'TP': 125, 'TIME': 22}
 - IS: 255 köt, 32.2% nyerő, -0.105R/köt, PF 0.85, DD 32.8R, t -1.24
@@ -48,6 +51,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 - **Mérce (OOS ≥100, +, PF≥1,3, DD≤12R, szomszédok ≥70%): ❌ BUKOTT**
 
 ## N4 M15 trend + M5 RSI trigger
+
 - Teljes: 277 köt, 39.7% nyerő, 0.124R/köt, PF 1.21, DD 12.1R, t 1.47; 0.76 köt/nap; +537 USD, max DD 208 USD (4.2%), átl. kockázat 17.0 USD
 - Költség az R %-ában: medián 6% (+ bár-spread), átl. SL-táv 6.19 USD; kilépések: {'SL': 157, 'TP': 98, 'TIME': 21, 'EOD': 1}
 - IS: 154 köt, 39.6% nyerő, 0.113R/köt, PF 1.19, DD 7.1R, t 1.02
@@ -65,6 +69,7 @@ Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; 
 Költség: bár-spread + 0,15 extra spread + 0,07 jutalék + 2×0,05 csúszás; SL előbb, ha egy báron belül mindkettő. 0,01 lot min, 20 USD/kötés.
 
 ## N5 H1 trend + M15 RSI trigger
+
 - Teljes: 416 köt, 41.6% nyerő, -0.052R/köt, PF 0.9, DD 44.8R, t -0.93; 0.38 köt/nap; -373 USD, max DD 698 USD (14.0%), átl. kockázat 17.1 USD
 - Költség az R %-ában: medián 6% (+ bár-spread), átl. SL-táv 6.31 USD; kilépések: {'SL': 200, 'TIME': 139, 'TP': 72, 'EOD': 5}
 - IS: 283 köt, 42.0% nyerő, -0.048R/köt, PF 0.91, DD 27.1R, t -0.72

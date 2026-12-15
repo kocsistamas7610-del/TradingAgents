@@ -11,8 +11,9 @@ export type PaperTrade = {
   /** `${rule}:${day}`: one trade a rule a day. */
   key: string;
   rule: string;
-  /** The rule's standing when it traded: candidate (dry-run) or observation (watched only). */
-  rule_status: "candidate" | "observation";
+  /** The rule's standing when it traded: candidate (dry-run), observation (watched only), or
+   * low_confidence (passed only a loosened bar: paper only, never the demo account). */
+  rule_status: "candidate" | "observation" | "low_confidence";
   symbol: string;
   day: string;
   side: "buy" | "sell";
@@ -24,8 +25,8 @@ export type PaperTrade = {
   state: "open" | "closed";
   exit: number | null;
   exit_time: string | null;
-  /** SL, TP, EOD (forced close) once closed; END while open (marked to the last close). */
-  reason: SessionTrade["reason"];
+  /** SL, TP, EOD (forced close), TIME (holding limit) once closed; END while open (marked to the last close). */
+  reason: SessionTrade["reason"] | "TIME";
   /** In R, with costs; for an open trade, marked to the last close. */
   r: number;
   risk_pct: number;
@@ -152,15 +153,17 @@ export function paperText(trades: readonly PaperTrade[], last = 10): string {
       .map(([reason, count]) => `${reason} ${count}`)
       .join(", ");
     lines.push(
-      `**${rule ?? "Összes"}${rule !== null && subset[0]?.rule_status === "observation" ? " (megfigyelés)" : ""}:** ${p.trades} lezárt${p.open ? ` + ${p.open} nyitott` : ""}, ${p.wins} nyerő / ${p.losses} vesztes, win rate ${p.win_rate_pct ?? "n/a"}%, összesen ${p.total_r} R (${p.total_pct}% a számlán), átlag ${p.avg_r ?? "n/a"} R, PF ${p.profit_factor ?? "n/a"}, max DD ${p.max_drawdown_r} R${exits ? `; kilépések: ${exits}` : ""}`,
+      `**${rule ?? "Összes"}${rule !== null && subset[0]?.rule_status === "observation" ? " (megfigyelés)" : subset[0]?.rule_status === "low_confidence" ? " (ALACSONY BIZALOM)" : ""}:** ${p.trades} lezárt${p.open ? ` + ${p.open} nyitott` : ""}, ${p.wins} nyerő / ${p.losses} vesztes, win rate ${p.win_rate_pct ?? "n/a"}%, összesen ${p.total_r} R (${p.total_pct}% a számlán), átlag ${p.avg_r ?? "n/a"} R, PF ${p.profit_factor ?? "n/a"}, max DD ${p.max_drawdown_r} R${exits ? `; kilépések: ${exits}` : ""}`,
     );
   }
   lines.push("", "Utolsó papír-kötések:");
   for (const one of trades.slice(-last)) {
     const gate =
-      one.gate_decision === null
-        ? "gate: nem futott (visszatöltés)"
-        : `gate: ${one.gate_decision}${one.gate_late ? " (késői futás, tájékoztató)" : ""}`;
+      one.rule_status === "low_confidence"
+        ? "csak papír, gate nélkül"
+        : one.gate_decision === null
+          ? "gate: nem futott (visszatöltés)"
+          : `gate: ${one.gate_decision}${one.gate_late ? " (késői futás, tájékoztató)" : ""}`;
     lines.push(
       `- ${one.day} ${one.symbol} ${one.side.toUpperCase()} @ ${one.entry}, SL ${one.stop_loss}, TP ${one.take_profit}, kitöltés ${one.fill_time.slice(11, 16)} szerveridő → ${one.state === "open" ? `NYITOTT (${one.r} R most)` : `${one.reason} ${one.r} R`}; ${gate}${one.lot !== null ? `, ${one.lot} lot` : ""}`,
     );

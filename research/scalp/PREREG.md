@@ -11,6 +11,7 @@ Kockázat: 5000 USD × 0,4% = 20 USD; lot = floor(20 / (SL-táv × 100 + 7) , 0,
 Minden ORB: sáv ≥ 1,0 USD (különben kihagyva). Minden kötés: fix SL + TP = 2R, nincs utánhúzás, max 1 nyitott pozíció, max 4 kötés/nap, 22:00 (szerver) EOD zárás.
 
 Hipotézisek (fő paraméterek, a szomszédrács előre rögzítve):
+
 - S1 London ORB skalp: sáv 10:00–10:15, stop-belépő a kitörésre 11:00-ig, SL a sáv túloldalán, max tartás 12 bár (1 óra).
   Szomszédok: sáv 10/15/20 perc × tartás 6/12/24 bár.
 - S2 NY ORB skalp: sáv 16:30–16:45, belépés 17:30-ig, max tartás 12 bár. Szomszédok ugyanúgy.
