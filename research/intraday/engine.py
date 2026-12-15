@@ -37,12 +37,16 @@ def simulate(df, signals, cost, max_hold_bars, one_at_a_time=True, eod_hour=None
         d = s["dir"]; sl, tp = s["sl"], s["tp"]
         # --- fill
         fill_i = None; entry = None
-        last = min(n - 1, i0 + s.get("expiry", 0)) if s["kind"] == "stop" else i0
+        last = min(n - 1, i0 + s.get("expiry", 0)) if s["kind"] in ("stop", "limit") else i0
         for i in range(i0, last + 1):
             ask_h = h[i] + spr[i]; ask_l = l[i] + spr[i]
             if s["kind"] == "mkt":
                 entry = o[i] + spr[i] if d > 0 else o[i]; fill_i = i; break
             p = s["price"]
+            if s["kind"] == "limit":
+                if d > 0 and ask_l <= p: entry = min(p, o[i] + spr[i]); fill_i = i; break
+                if d < 0 and h[i] >= p: entry = max(p, o[i]); fill_i = i; break
+                continue
             if d > 0 and ask_h >= p:
                 entry = max(p, o[i] + spr[i]) + cost["slip_price"]; fill_i = i; break
             if d < 0 and l[i] <= p:
