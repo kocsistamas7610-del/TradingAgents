@@ -24,3 +24,12 @@ A videó (3:26 óra) zöme koncepció és diszkrecionális példák; egyetlen ko
 - B1: ATR-zigzag p0..p4 (k=1,0): 1. hullám és [i] ≥ 3 ATR, 2 > p0, [i] az 1-es csúcs alatt, [ii] > 2 és [ii] ≤ 55%-ot
   korrigál [i]-ből. Belépés a [ii]-pivot megerősítése (k ATR fordulás = trend trigger) utáni nyitáson, SL [ii] alatt 0,1 ATR,
   TP = [ii] + (2–[i] hossza); ha ez < 2R → nincs kötés. Szomszédok: k 0,75/1,5 × korrekció 0,5/0,618. 6 változat/adatsor.
+
+## Kiegészítés 2 (2026-12-15, futtatás ELŐTT) – Konvergencia videó (2:52 óra)
+A videó zöme a diák és élő chart-példák. Új, kifejezetten leírt szabálylista a szerző Slack-posztjában („K setup”):
+K szélesség 5–22 gyertya (1. hullám kiindulópont → 2. hullám alja); bika: RSI a kiindulópontnál ≤37, az 1. hullámban 50 fölé,
+de max 67; a 2. hullám RSI-alja 37–50; a K visszaesés ≤66%; az RSI legfeljebb 1 periódusig az RSI EMA(39) alatt
+(a csúcstól); belépés a „kis k” fordulós gyertyára. Bear: tükör.
+- K3: a fenti, belépés a szignálgyertya utáni nyitáson, SL a gyertya szélsőértékén túl 0,1 ATR, TP 2R.
+  Szomszédok: max szélesség 16/22 × visszaesés 0,5/0,66. 5 változat/adatsor (külön fájl: kset.py).
+Diszkrecionális, nem kódolt: „gyorsulás vezérlőelvek”, idősík-„kalibrálás”, komplex 2-es hullám.
