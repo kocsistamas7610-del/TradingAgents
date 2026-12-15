@@ -42,7 +42,7 @@ def level_matrix(m1, m5_open, tfs, shift_seed=None):
 
 
 @njit(cache=True)
-def detect(o, h, l, c, atr, ev5, hour, LM, window, buf, pen_atr, mid, tpmode, filt):
+def detect(o, h, l, c, atr, ev5, hour, LM, window, buf, pen_atr, mid, tpmode, filt, TPM):
     """Returns setups: (m5 index of CHoCH bar, dir, entry, sl, tp, level)."""
     n = len(c); out = np.full((n, 6), np.nan); ns = 0
     wl = -1; wl_lvl = 0.0; wl_ext = 0.0; wl_exti = 0   # long watch
@@ -76,8 +76,8 @@ def detect(o, h, l, c, atr, ev5, hour, LM, window, buf, pen_atr, mid, tpmode, fi
                             tp = e + 2.0 * r
                         else:
                             best = 1e18
-                            for q in range(nl):
-                                v = LM[i, q]
+                            for q in range(TPM.shape[1]):
+                                v = TPM[i, q]
                                 if v == v and v > e + 0.5 and abs(v - wl_lvl) > 0.5 and v < best: best = v
                             if best < 1e17: tp = best
                         if tp == tp and r > 0:
@@ -102,8 +102,8 @@ def detect(o, h, l, c, atr, ev5, hour, LM, window, buf, pen_atr, mid, tpmode, fi
                             tp = e - 2.0 * r
                         else:
                             best = -1e18
-                            for q in range(nl):
-                                v = LM[i, q]
+                            for q in range(TPM.shape[1]):
+                                v = TPM[i, q]
                                 if v == v and v < e - 0.5 and abs(v - ws_lvl) > 0.5 and v > best: best = v
                             if best > -1e17: tp = best
                         if tp == tp and r > 0:
@@ -178,10 +178,12 @@ class L5:
         return self.lm[key]
 
 
-def run(X, tier, filt, mid, tpmode, buf=0.5, window=24, seed=None, cost="base"):
+def run(X, tier, filt, mid, tpmode, buf=0.5, window=24, seed=None, cost="base", LM=None, TPM=None, farr=None):
     D = X.D
-    f = X.h4dir if filt else np.zeros(len(X.c), np.int64)
-    S = detect(X.o, X.h, X.l, X.c, X.atr, X.ev5(), X.hour, X.levels(tier, seed), window, buf, 3.0, mid, tpmode, f)
+    f = farr if farr is not None else (X.h4dir if filt else np.zeros(len(X.c), np.int64))
+    LM = X.levels(tier, seed) if LM is None else LM
+    TPM = LM if TPM is None else TPM
+    S = detect(X.o, X.h, X.l, X.c, X.atr, X.ev5(), X.hour, LM, window, buf, 3.0, mid, tpmode, f, TPM)
     if len(S) == 0: return pd.DataFrame()
     ci = S[:, 0].astype(int)
     start = X.m5_close[ci]                                     # CHoCH bar closed
