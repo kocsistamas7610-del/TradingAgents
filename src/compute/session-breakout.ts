@@ -35,6 +35,8 @@ export type SessionRule = {
   /** The range height in daily ATR14s: a wider range is skipped (the stop would be too wide), a narrower one is noise. */
   maxRangeAtr: number;
   minRangeAtr: number;
+  /** Trades at the weekend (crypto); otherwise a Saturday or Sunday has no bars by design. */
+  weekends?: boolean;
 };
 
 export const SESSION_RULES: Record<string, SessionRule> = {
@@ -52,6 +54,7 @@ export const SESSION_RULES: Record<string, SessionRule> = {
     rr: 2,
     maxRangeAtr: 1,
     minRangeAtr: 0.05,
+    weekends: true,
   },
   XAU_A3T: {
     id: "XAU_A3T",
@@ -94,6 +97,71 @@ export function fmtHour(hour: number, shift = 0): string {
   const h = (((Math.floor(hour) + shift) % 24) + 24) % 24;
   const m = Math.round((hour - Math.floor(hour)) * 60);
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/** Bars a session needs: the daily ATR and trend need about 20 days of M15. */
+export const MIN_SESSION_BARS = 2000;
+/** The newest bar may open at most this long before the server's clock (else the history is stale). */
+export const MAX_BAR_AGE_MIN = 45;
+
+/**
+ * Why the bars cannot be trusted for today's session, or null. A terminal that has just started loads
+ * its history lazily, so a fetch can return old bars only, or a day with holes: that is missing data,
+ * never a NO TRADE. `serverNow` is the server's clock (written as UTC, like the bars).
+ */
+export function dataProblem(
+  bars: readonly SessionBar[],
+  rule: SessionRule,
+  serverNow: string,
+): string | null {
+  const last = bars.at(-1);
+  if (!last || bars.length < MIN_SESSION_BARS)
+    return `kevés bar (${bars.length}); a napi ATR-hez és trendhez min. ${MIN_SESSION_BARS} M15 bar kell`;
+  const now = Date.parse(serverNow);
+  if (!Number.isFinite(now)) return `érvénytelen szerveridő: ${serverNow}`;
+  const today = dayOf(serverNow);
+  const weekday = new Date(now).getUTCDay();
+  if (!rule.weekends && (weekday === 0 || weekday === 6)) return null; // market closed by design
+  const h = serverHour(serverNow);
+  // From the range's start to two hours after the forced close (the follow-up run): outside it, nothing to check.
+  if (h < rule.rangeStart || h >= rule.eod + 2) return null;
+  const age = (now - Date.parse(last.time)) / 60_000;
+  if (age > MAX_BAR_AGE_MIN)
+    return `elavult adat: az utolsó bar ${last.time.slice(0, 16)}, szerveridő most ${serverNow.slice(0, 16)} (${Math.round(age)} perc) – a terminál még tölti az előzményt, vagy szünetel a piac`;
+  if (h >= rule.rangeEnd) {
+    const expected = Math.round((rule.rangeEnd - rule.rangeStart) * 4);
+    const count = bars.filter((bar) => {
+      const bh = serverHour(bar.time);
+      return dayOf(bar.time) === today && bh >= rule.rangeStart && bh < rule.rangeEnd;
+    }).length;
+    if (count < expected - 1)
+      return `hiányos range: ${count}/${expected} M15 bar a ${fmtHour(rule.rangeStart, -1)}–${fmtHour(rule.rangeEnd, -1)} Zürich sávban`;
+  }
+  return null;
+}
+
+/**
+ * Fetch until the data is usable: up to `attempts` fetches, `waitMs` apart. Returns the last bars and
+ * the problem that remained (null when they are fine). A fetch that throws counts as a problem too.
+ */
+export async function fetchUsable<T>(
+  fetch: () => Promise<T>,
+  check: (value: T) => string | null,
+  { attempts = 4, waitMs = 15_000, sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms)) } = {},
+): Promise<{ value: T | null; problem: string | null; tries: number }> {
+  let value: T | null = null;
+  let problem: string | null = "nincs lekérés";
+  for (let tries = 1; tries <= attempts; tries++) {
+    try {
+      value = await fetch();
+      problem = check(value);
+    } catch (error) {
+      problem = `a bridge hibát adott: ${error instanceof Error ? error.message : String(error)}`;
+    }
+    if (!problem) return { value, problem: null, tries };
+    if (tries < attempts) await sleep(waitMs);
+  }
+  return { value, problem, tries: attempts };
 }
 
 export type DayContext = { atr: number | null; trend: 1 | -1 | 0 };

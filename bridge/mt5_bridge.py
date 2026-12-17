@@ -89,6 +89,20 @@ def server_offset(tick: Any, now: float, fallback_hours: float) -> float:
     return fallback_hours * 3600
 
 
+BAR_SYNC_ATTEMPTS = 4
+BAR_SYNC_WAIT_S = 1.5
+TIMEFRAME_SECONDS = {"M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
+
+
+def bars_need_sync(rates: Any, server_now: float, timeframe: str) -> bool:
+    """True when a copy looks like history still loading: nothing, or a newest bar more than three bars
+    old by the server's clock. (A closed market looks the same; the wait is then only a few seconds.)"""
+    if rates is None or len(rates) == 0:
+        return True
+    step = TIMEFRAME_SECONDS.get(timeframe, 900)
+    return server_now - float(rates[-1]["time"]) > 3 * step + 60
+
+
 def is_demo(account: dict[str, Any]) -> bool:
     return account.get("trade_mode") == "demo" and "demo" in str(account.get("server", "")).lower()
 
@@ -490,7 +504,16 @@ class Broker:
             raise ValueError(f"timeframe must be one of {', '.join(frames)}")
         count = max(1, min(int(count), 100000))  # up to 100k for a backtest (MT5's 'Max bars in chart' also caps it)
         mt5.symbol_select(symbol, True)
-        rates = mt5.copy_rates_from_pos(symbol, frames[timeframe], 0, count)
+        server_now = time.time() + self._server_offset()
+        # A terminal that has just started loads history lazily: the first copy starts the download and may
+        # return nothing or only old bars. Ask again a few times before answering.
+        rates = None
+        for attempt in range(BAR_SYNC_ATTEMPTS):
+            rates = mt5.copy_rates_from_pos(symbol, frames[timeframe], 0, count)
+            if not bars_need_sync(rates, server_now, timeframe):
+                break
+            if attempt < BAR_SYNC_ATTEMPTS - 1:
+                time.sleep(BAR_SYNC_WAIT_S)
         if rates is None:
             raise LookupError(f"no bars for {symbol}: {mt5.last_error()}")
         bars = [
@@ -505,7 +528,7 @@ class Broker:
             }
             for r in rates
         ]
-        return {"symbol": symbol, "timeframe": timeframe, "bars": bars}
+        return {"symbol": symbol, "timeframe": timeframe, "server_now": self._iso(server_now), "bars": bars}
 
     def order(self, req: dict[str, Any]) -> dict[str, Any]:
         mt5 = self.mt5

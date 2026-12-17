@@ -10,7 +10,9 @@
  * Run it after the range closes (BTC: 15:35 Zürich, gold: 16:35 Zürich). Run it again later to see
  * what the day did (triggered side, open or closed, R so far). Every triggered trade goes to the paper
  * journal (paper.jsonl), and its result when a later run sees it close: `journal paper` shows them.
- * Exit code: 0 when a stop order passed the gate, 3 for NO TRADE, 1 for a failure, 2 for usage.
+ * Exit code: 0 when a stop order passed the gate, 3 for NO TRADE, 4 for DATA_ERROR (the bars are missing,
+ * incomplete or stale even after retries: never read as NO TRADE), 1 for a failure, 2 for usage.
+ * With TRADINGAGENTS_NTFY_URL set (e.g. https://ntfy.sh/<topic>), a DATA_ERROR is also pushed there.
  */
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -20,9 +22,12 @@ import {
   type DayPlan,
   DEFAULT_SESSION_COSTS,
   dailyContext,
+  dataProblem,
   dayOf,
+  fetchUsable,
   fmtHour,
   followDay,
+  MIN_SESSION_BARS,
   planDay,
   ruleFor,
   type SessionRule,
@@ -31,6 +36,7 @@ import {
   statusLine,
 } from "../compute/session-breakout.js";
 import { brokerFromEnv, paperPath } from "../config/broker.js";
+import type { BridgeBars } from "../data/mt5/bridge.js";
 import { PaperJournal } from "../store/paper-journal.js";
 import { type BrokerSettings, tradeGateTool } from "../tools/broker.js";
 
@@ -66,18 +72,31 @@ async function main(): Promise<number> {
   }
   const settings = brokerFromEnv(process.env);
   const paper = settings.paper ?? new PaperJournal(paperPath(process.env));
-  const signal = AbortSignal.timeout(60_000);
-  const answer = await settings.bridge.bars(rule.symbol, "M15", 4000, signal);
-  const bars = answer.bars;
-  const last = bars.at(-1);
-  if (!last || bars.length < 2000) {
-    console.log(
-      `### Döntés: NO TRADE\n- Ok: kevés bar (${bars.length}), a napi ATR-hez és trendhez min. ~20 nap kell`,
-    );
-    return 3;
+  const backfill = Boolean(values.since || values.day);
+  // The server's clock: from the bridge, or (older bridges) UTC + the configured offset.
+  const offsetGuess = Number(process.env.TRADINGAGENTS_SERVER_UTC_OFFSET_HOURS ?? "2");
+  const serverNowOf = (answer: BridgeBars) =>
+    answer.server_now ?? new Date(Date.now() + offsetGuess * 3_600_000).toISOString();
+  const fetched = await fetchUsable(
+    () => settings.bridge.bars(rule.symbol, "M15", 4000, AbortSignal.timeout(60_000)),
+    (answer) =>
+      backfill
+        ? answer.bars.length < MIN_SESSION_BARS
+          ? `kevés bar (${answer.bars.length}); min. ${MIN_SESSION_BARS} M15 bar kell`
+          : null
+        : dataProblem(answer.bars, rule, serverNowOf(answer)),
+    { attempts: Number(process.env.TRADINGAGENTS_DATA_RETRIES ?? "4"), waitMs: 15_000 },
+  );
+  if (fetched.problem || !fetched.value) {
+    await dataError(rule, fetched.problem ?? "nincs adat", fetched.tries, values.json);
+    return 4;
   }
-  const day = dayOf(last.time);
-  const nowHour = serverHour(last.time);
+  const answer = fetched.value;
+  const bars = answer.bars;
+  const last = bars.at(-1) as (typeof bars)[number];
+  const serverNow = answer.server_now ?? last.time;
+  const day = dayOf(serverNow);
+  const nowHour = serverHour(serverNow);
   const ctx = dailyContext(bars, rule.trendEma);
   const plan = planDay(bars, rule, day, ctx);
   const costs = DEFAULT_SESSION_COSTS[rule.symbol] ?? {
@@ -117,7 +136,7 @@ async function main(): Promise<number> {
   console.log(`## Szekció-kitörés: ${rule.label}`);
   console.log(`**${statusLine(rule)}**`);
   console.log(
-    `- Idők (Zürich): range ${zh(rule.rangeStart)}–${zh(rule.rangeEnd)}, belépési ablak ${zh(rule.rangeEnd)}–${zh(rule.tradeEnd)}, kényszerzárás ${zh(rule.eod)}. Utolsó bar: ${last.time.slice(0, 16)} szerveridő (${zh(nowHour)} Zürich).`,
+    `- Idők (Zürich): range ${zh(rule.rangeStart)}–${zh(rule.rangeEnd)}, belépési ablak ${zh(rule.rangeEnd)}–${zh(rule.tradeEnd)}, kényszerzárás ${zh(rule.eod)}. Utolsó bar: ${last.time.slice(0, 16)} szerveridő; most ${zh(nowHour)} Zürich.`,
   );
   console.log(
     `- Napi ATR14: ${plan.atr?.toFixed(2) ?? "n/a"}; napi trend (EMA${rule.trendEma}): ${plan.trend > 0 ? "fel" : plan.trend < 0 ? "le" : "n/a"}${rule.trendFilter ? " – csak ebbe az irányba" : ""}`,
@@ -137,7 +156,7 @@ async function main(): Promise<number> {
   const trade = followDay(bars, rule, plan, costs);
   if (trade) {
     const open = trade.reason === "END";
-    const note = await recordPaper(settings, paper, rule, plan, trade, risk, eodUtcOf(last.time, day, rule));
+    const note = await recordPaper(settings, paper, rule, plan, trade, risk, eodUtcOf(serverNow, day, rule));
     console.log(
       `\n### Ma már ${open ? "NYITOTT" : "LEZÁRULT"} kitörés (dry-run követés)\n- ${trade.side.toUpperCase()} stop ${trade.entry.toFixed(2)} betelt ${trade.fill_time.slice(11, 16)} szerveridő; SL ${trade.stop_loss}, TP ${trade.take_profit.toFixed(2)}\n- ${open ? `Jelenleg ${trade.r.toFixed(2)}R (utolsó záróár). Kényszerzárás ${zh(rule.eod)} Zürich.` : `Kilépés: ${trade.reason} ${trade.exit_time.slice(11, 16)} → ${trade.r.toFixed(2)}R (költséggel)`}\n- Új belépő ma nincs (napi max. 1, nem üldözzük).\n- Papír-napló: ${note}`,
     );
@@ -157,8 +176,8 @@ async function main(): Promise<number> {
   );
   // The forced close in real UTC for the gate and the bridge: the bars are in server time, so take the
   // server's offset from the latest bar (opened at most one bar ago).
-  const offsetH = Math.round((Date.parse(last.time) - Date.now()) / 3_600_000);
-  const eodUtc = eodUtcOf(last.time, day, rule);
+  const offsetH = Math.round((Date.parse(serverNow) - Date.now()) / 3_600_000);
+  const eodUtc = eodUtcOf(serverNow, day, rule);
   console.log(
     `- Szerver eltolás: UTC${offsetH >= 0 ? "+" : ""}${offsetH}; kényszerzárás ${eodUtc.slice(11, 16)} UTC`,
   );
@@ -185,10 +204,37 @@ async function main(): Promise<number> {
   return passed ? 0 : 3;
 }
 
-/** The forced close in real UTC: the bars are in server time, offset from the latest bar's open. */
-function eodUtcOf(lastTime: string, day: string, rule: SessionRule): string {
-  const offsetH = Math.round((Date.parse(lastTime) - Date.now()) / 3_600_000);
+/** The forced close in real UTC: the bars are in server time, offset from the server's clock now. */
+function eodUtcOf(serverNow: string, day: string, rule: SessionRule): string {
+  const offsetH = Math.round((Date.parse(serverNow) - Date.now()) / 3_600_000);
   return new Date(Date.parse(`${day}T00:00:00Z`) + (rule.eod - offsetH) * 3_600_000).toISOString();
+}
+
+/**
+ * Missing or stale bars: say so loudly (stdout, stderr, the --json file and ntfy when configured), never
+ * as a NO TRADE. The caller exits with 4.
+ */
+async function dataError(rule: SessionRule, problem: string, tries: number, json?: string): Promise<void> {
+  const text = `${rule.symbol} ${rule.id}: ${problem} (${tries} próbálkozás után). Ez ADATHIBA, nem NO TRADE: nézd meg az MT5 terminált (Eszközök > Előzmények / a chart betöltése), majd futtasd újra.`;
+  console.log(`## Szekció-kitörés: ${rule.label}\n\n### Döntés: DATA_ERROR\n- ${text}`);
+  console.error(`DATA_ERROR ${text}`);
+  if (json)
+    writeFileSync(
+      json,
+      `${JSON.stringify({ rule: rule.id, decision: "DATA_ERROR", problem, tries, time: new Date().toISOString() }, null, 2)}\n`,
+    );
+  const url = process.env.TRADINGAGENTS_NTFY_URL;
+  if (!url) return;
+  try {
+    await fetch(url, {
+      method: "POST",
+      body: text,
+      headers: { Title: `${rule.symbol} DATA_ERROR`, Priority: "high", Tags: "warning" },
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    console.error(`ntfy nem ment ki: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 const NO_GATE: Pick<PaperTrade, "lot" | "risk_amount" | "gate_decision" | "gate_violations" | "gate_late"> = {
