@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parent))
-from mt5_bridge import Config, closed_positions, due_closes, parse_close_by, server_offset, validate_order  # noqa: E402
+from mt5_bridge import Config, bars_need_sync, closed_positions, due_closes, parse_close_by, server_offset, validate_order  # noqa: E402
 
 CFG = Config(token="x" * 16, allow_orders=True, expected_login=123)
 ACCOUNT = {"login": 123, "server": "ICMarketsSC-Demo", "trade_mode": "demo", "balance": 10_000.0, "equity": 10_000.0}
@@ -107,6 +107,19 @@ class ServerOffset(unittest.TestCase):
         now = 1_800_000_000.0
         old = SimpleNamespace(time=now - 2 * 86400 + 7200)
         self.assertEqual(server_offset(old, now, 2), 7200.0)
+
+
+class BarSync(unittest.TestCase):
+    def test_nothing_or_old_bars_need_sync(self):
+        now = 1_800_000_000.0
+        self.assertTrue(bars_need_sync(None, now, "M15"))
+        self.assertTrue(bars_need_sync([], now, "M15"))
+        self.assertTrue(bars_need_sync([{"time": now - 6 * 3600}], now, "M15"))
+
+    def test_fresh_bars_do_not(self):
+        now = 1_800_000_000.0
+        self.assertFalse(bars_need_sync([{"time": now - 600}], now, "M15"))
+        self.assertFalse(bars_need_sync([{"time": now - 3 * 3600}], now, "H1"))
 
 
 if __name__ == "__main__":

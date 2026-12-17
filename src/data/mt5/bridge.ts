@@ -60,6 +60,8 @@ export const ACCOUNT = z.object({
 export const BARS_OUT = z.object({
   symbol: z.string(),
   timeframe: z.string(),
+  /** The server's clock now, written as UTC like the bars (newer bridges only). */
+  server_now: z.string().optional(),
   bars: z.array(
     z.object({
       time: z.string(),

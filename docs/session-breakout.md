@@ -75,3 +75,19 @@ Az értesítés címe tartalmazza: „DRY-RUN JELÖLT” vagy „MEGFIGYELÉS”
 
 A kutató kód: `research/intraday/` (Python, nem éles kód). A TS backteszt ugyanazokat a számokat adja, mint a Python
 motor: ezt szintetikus adaton ellenőriztük.
+
+## Hiányzó adat: DATA_ERROR, nem NO TRADE
+
+Egy frissen indult MT5 terminál lassan tölti be az előzményt, ezért a bridge első válasza üres vagy régi gyertyákat adhat.
+Ilyenkor a `session` futás nem dönt:
+
+- A bridge a `/bars`-ban legfeljebb 4-szer kéri le a gyertyákat (1,5 mp-enként), ha a legfrissebb gyertya 3 gyertyánál régebbi.
+  A válaszba beírja a szerver óráját is (`server_now`).
+- A `session` ellenőrzi az adatot: legalább 2000 M15 gyertya kell, a legfrissebb nem lehet 45 percnél régebbi, és a range sávban legfeljebb 1 gyertya hiányozhat (BTC 26-ból, arany 4-ből).
+  Az ellenőrzés a range kezdetétől a kényszerzárás után 2 óráig fut. Arany esetén hétvégén nincs ellenőrzés.
+- Ha az adat nem jó, 15 mp-enként újra lekéri, összesen 4-szer (`TRADINGAGENTS_DATA_RETRIES`). Ha akkor sem jó, **DATA_ERROR**:
+  - kilépési kód 4;
+  - a kimenetbe, a stderr-re és a `--json` fájlba is beíródik;
+  - ntfy riasztás megy ki, ha `TRADINGAGENTS_NTFY_URL` be van állítva (pl. `https://ntfy.sh/<téma>`).
+- Kilépési kódok: 0 = gate-en átment stop, 3 = NO TRADE, **4 = DATA_ERROR**, 1 = hiba, 2 = rossz paraméter.
+- Az ütemezett futás a 4-es kódot ne NO TRADE-ként kezelje: ilyenkor futtasd újra kézzel, miután a chart betöltött.

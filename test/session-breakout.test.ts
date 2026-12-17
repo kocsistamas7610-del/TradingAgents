@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   backtestSession,
   dailyContext,
+  dataProblem,
+  fetchUsable,
   followDay,
   planDay,
   ruleFor,
@@ -206,5 +208,74 @@ describe("Risk Gate: stop orders", () => {
       },
     });
     expect(ok.decision).toBe("SELL");
+  });
+});
+
+describe("data checks: missing bars are DATA_ERROR, never NO TRADE", () => {
+  /** `days` full days of M15 bars from 2026-01-05 (a Monday), through `until` (server clock). */
+  function history(until: string): SessionBar[] {
+    const bars: SessionBar[] = [];
+    const end = Date.parse(until);
+    for (let t = Date.UTC(2025, 10, 1); t <= end; t += M15) {
+      const time = new Date(t).toISOString();
+      bars.push({ time, open: 100, high: 101, low: 99, close: 100 });
+    }
+    return bars;
+  }
+  const BTC = SESSION_RULES.BTC_A4 as NonNullable<(typeof SESSION_RULES)["BTC_A4"]>;
+  const XAU = SESSION_RULES.XAU_A3T as NonNullable<(typeof SESSION_RULES)["XAU_A3T"]>;
+
+  test("complete, fresh bars pass", () => {
+    expect(dataProblem(history("2026-01-07T16:30:00Z"), BTC, "2026-01-07T16:35:00Z")).toBeNull();
+  });
+
+  test("too few bars", () => {
+    expect(dataProblem(history("2026-01-07T16:30:00Z").slice(-100), BTC, "2026-01-07T16:35:00Z")).toContain(
+      "kevés bar",
+    );
+  });
+
+  test("history that stops hours ago (terminal still loading) is stale", () => {
+    expect(dataProblem(history("2026-01-07T09:00:00Z"), BTC, "2026-01-07T16:35:00Z")).toContain("elavult");
+  });
+
+  test("a range window with holes is incomplete", () => {
+    const bars = history("2026-01-07T16:30:00Z").filter(
+      (bar) => !(bar.time >= "2026-01-07T11:00:00Z" && bar.time < "2026-01-07T13:00:00Z"),
+    );
+    expect(dataProblem(bars, BTC, "2026-01-07T16:35:00Z")).toContain("hiányos range: 18/26");
+  });
+
+  test("the follow-up run after the forced close is checked too", () => {
+    expect(dataProblem(history("2026-01-07T17:00:00Z"), BTC, "2026-01-07T22:05:00Z")).toContain("elavult");
+  });
+
+  test("gold at the weekend and any rule outside its session are not checked", () => {
+    expect(dataProblem(history("2026-01-09T23:45:00Z"), XAU, "2026-01-10T17:35:00Z")).toBeNull();
+    expect(dataProblem(history("2026-01-06T09:00:00Z"), BTC, "2026-01-07T08:00:00Z")).toBeNull();
+  });
+
+  test("fetchUsable retries until the data is fine, then gives up with the problem", async () => {
+    let calls = 0;
+    const waits: number[] = [];
+    const sleep = async (ms: number) => {
+      waits.push(ms);
+    };
+    const ok = await fetchUsable(
+      async () => ++calls,
+      (n) => (n < 3 ? "still loading" : null),
+      { attempts: 4, waitMs: 10, sleep },
+    );
+    expect(ok).toEqual({ value: 3, problem: null, tries: 3 });
+    expect(waits).toEqual([10, 10]);
+    const bad = await fetchUsable(
+      async () => {
+        throw new Error("boom");
+      },
+      () => null,
+      { attempts: 2, waitMs: 1, sleep },
+    );
+    expect(bad.problem).toContain("boom");
+    expect(bad.tries).toBe(2);
   });
 });
